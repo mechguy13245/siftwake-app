@@ -13,6 +13,25 @@ npm run check:capacity
 
 Use a separate checkout or stop the running app before replacing its production build. The verification command runs type checking, model integrity checks, unit and integration tests, evaluation, a production build, route tracing, a signed-session smoke test and browser tests. Temporary test databases are separate from the local studio.
 
+### Browser coverage
+
+The browser suite has 52 workflows. Run each engine against its own empty database. The default verification command runs Chromium. To repeat the checks on all engines after building, run the following commands.
+
+```sh
+npx playwright install chromium firefox webkit
+npm run e2e -- --browser=chromium
+npm run e2e -- --browser=firefox
+npm run e2e -- --browser=webkit
+```
+
+For parallel invocations, give each process a different `HELION_E2E_PORT` and `--output` directory. Leave `HELION_E2E_DIR` unset to create a fresh, temporary database per process. Each invocation uses a single worker because some scenarios change the shared sample workspaces.
+
+- The shell tests cover all six views at twelve widths from 320 to 1920 pixels, keyboard navigation, touch, rotation, two-tab session changes, simultaneous edits, failed requests and retry.
+- The evidence tests cover the seven record types, quoted CSV rows, uploads, permission prompts, errors, pagination, updates, redaction and removal.
+- Decision tests open chart details, ranked findings, counterpoints and trends, then exercise all five decision actions, shipment, outcomes, approval and a downloaded Markdown file.
+- Workspace tests cover comparisons, releases, sources, access keys, revocation, practice and recorded observations. Tests simulate provider and diagnostic failures. The member fixture exposes the hosted owner controls locally while the test server verifies issued keys.
+- Automated accessibility checks use axe on each main view, the finding dialog and the evidence editor at 375 and 1440 pixels. A clean automated scan does not establish full WCAG conformance. Touch and mobile layouts run under emulation.
+
 ## Observed results
 
 | Check                           | Result                                                                                                                                                                                                                                                                            |
@@ -23,7 +42,7 @@ Use a separate checkout or stop the running app before replacing its production 
 | Model evaluation                | 57 of 60 synthetic primary topics matched the expected label. The keyword baseline matched 46. Both examples and rules were authored for this project, so this is a development check. See [evaluation details](evaluation.md).                                                   |
 | Route packaging                 | All three API traces included all five verified model files and passed the check for private data paths. Missing model files also fail the inference test.                                                                                                                        |
 | Production session              | Anonymous access denied with an owner key, owner login and session flags checked, reviewer limited to their assigned workspace, revocation enforced and hosted scheduler inactive.                                                                                                |
-| Browser workflows               | 8 passed on the clean build, including owner-only evaluation history on mobile. Covered decision, counterpoint, outcome, Markdown export, private import, replay, deletion, mobile switching, source gates, practice, sign-out, comparisons, release windows and owner portfolio. |
+| Browser workflows               | 8 passed in the initial clean build, including owner-only evaluation history on mobile. Covered decision, counterpoint, outcome, Markdown export, private import, replay, deletion, mobile switching, source gates, practice, sign-out, comparisons, release windows and owner portfolio. |
 | Local startup                   | The studio returned a VidLash example with 37 fictional records, a separate empty private VidLash project and a Gateleaf example with eight fictional records. Checked desktop and phone layouts.                                                                                 |
 | Storage and scheduling          | Workspace data survived closing and reopening the embedded database. Tests exercised lease conflicts, expiry, scope, revoked sessions, owner key changes and weekly scheduling.                                                                                                   |
 

@@ -1,6 +1,6 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true })
 const route = (page: Page, label: string) =>
   page.locator('button.nav-item:visible').filter({ hasText: label }).click()
 const first = async (page: Page) => {
@@ -129,7 +129,7 @@ test('mobile navigation, chart widths and Gateleaf switch', async ({ page }) => 
     await isFit(page)
   }
   await page.locator('.mobile-switch').click()
-  await page.getByRole('dialog').getByText('Gateleaf').click()
+  await button(page.getByRole('dialog'), 'Gateleaf Sample').click()
   await expect(page.getByText('Flag what changes when a trip moves').first()).toBeVisible()
   await button(page, 'Review finding').click()
   await isFit(page)
@@ -139,12 +139,7 @@ test('mobile navigation, chart widths and Gateleaf switch', async ({ page }) => 
 test('private simulation saves nothing and local sign-out works', async ({ page }) => {
   await first(page)
   await page.locator('.workspace-switch').click()
-  await page
-    .getByRole('dialog')
-    .locator('.switch-row')
-    .filter({ hasText: 'VidLash' })
-    .filter({ hasNotText: 'Sample' })
-    .click()
+  await button(page.getByRole('dialog'), 'VidLash').click()
   await expect(page.getByText('Start your first brief')).toBeVisible()
   await route(page, 'Settings')
   await button(page, 'Open task').click()

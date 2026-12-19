@@ -3,7 +3,8 @@ import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const baseURL = 'http://127.0.0.1:3052'
+const port = Number(process.env.HELION_E2E_PORT ?? 3052)
+const baseURL = 'http://127.0.0.1:' + port
 const folder = (process.env.HELION_E2E_DIR ??= mkdtempSync(join(tmpdir(), 'hi-ui-')))
 export default defineConfig({
   testDir: './tests',
@@ -18,7 +19,7 @@ export default defineConfig({
     viewport: { width: 1420, height: 946 },
   },
   webServer: {
-    command: 'node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3052',
+    command: 'node node_modules/next/dist/bin/next start -H 127.0.0.1 -p ' + port,
     url: baseURL,
     reuseExistingServer: false,
     env: {
