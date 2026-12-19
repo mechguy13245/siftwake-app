@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   ArrowRight,
   BookOpenCheck,
@@ -10,7 +10,7 @@ import {
   TimerReset,
 } from 'lucide-react'
 import { checkpointDay, checkpoints } from '../lib/checkpoints'
-import type { Decision, Evidence, Finding } from '../lib/types'
+import type { Decision, DecisionRecord, Evidence, Finding } from '../lib/types'
 import { Modal, Empty, Chip, actions, iso, formatDate, formatCount, ErrorText } from './ui'
 import { EvidenceList, type EvidenceProps } from './Evidence'
 
@@ -25,14 +25,17 @@ const statuses = {
 }
 
 // Holds share the persisted dismissed status until their evidence is invalidated.
-function displayStatus(d: Decision) {
+function displayStatus(d: DecisionRecord) {
   return d.action === 'hold' && d.status === 'dismissed' ? 'held' : d.status
 }
 
 function decisionTiming(d: Decision) {
   const schedule = checkpoints(d)
   if (!schedule.length)
-    return d.status === 'planned' && d.due ? 'Due ' + formatDate(d.due) : formatDate(d.createdAt)
+    return d.status === 'planned' && d.due
+      ? (d.action === 'watch' ? 'Check in ' : d.action === 'interview' ? 'Interview by ' : 'Due ') +
+          formatDate(d.due)
+      : formatDate(d.createdAt)
   const next = schedule.find((c) => !c.done && !c.missed)
   const missed = schedule.find((c) => c.missed)
   if (!next && !missed) return 'Follow-ups complete'
@@ -49,7 +52,9 @@ function decisionTiming(d: Decision) {
     .join(' · ')
 }
 
-function outcomeLabel(d: Decision, date: string) {
+function outcomeLabel(d: DecisionRecord, date: string) {
+  if (d.action === 'watch') return 'Monitoring check-in'
+  if (d.action === 'interview') return 'Interview check-in'
   if (!d.shippedAt) return 'Outcome'
   const day = checkpointDay(d.shippedAt, Date.parse(date))
   return day ? 'Day ' + day + ' follow-up' : 'Early outcome'
@@ -58,142 +63,198 @@ function outcomeLabel(d: Decision, date: string) {
 function fields(form: HTMLFormElement) {
   return Object.fromEntries(Array.from(new FormData(form), ([k, v]) => [k, String(v).trim()]))
 }
-export function LogDecision({
-  data,
-  busy,
-  act,
-  finding,
-  close,
-  saved,
-}: { finding: Finding; close: () => void; saved: () => void } & EvidenceProps) {
-  const [choice, setChoice] = useState<Decision['action']>(finding.recommendation)
+type EditorProps = Pick<EvidenceProps, 'data' | 'busy' | 'act'> & {
+  finding?: Finding
+  decision?: Decision
+  close: () => void
+  saved: () => void
+}
+
+export function LogDecision({ finding, ...props }: EditorProps & { finding: Finding }) {
+  return (
+    <Modal overline={finding.theme} title="Log a decision" close={props.close} busy={props.busy}>
+      <DecisionEditor finding={finding} {...props} />
+    </Modal>
+  )
+}
+
+const planLabel = {
+  test: 'Plan',
+  interview: 'Who to interview',
+  watch: 'What to monitor',
+  hold: '',
+  dismiss: '',
+}
+
+function DecisionEditor({ data, busy, act, finding, decision, close, saved }: EditorProps) {
+  const [choice, setChoice] = useState<Decision['action']>(decision?.action ?? finding!.recommendation)
   const [error, setError] = useState('')
-  const plan = !['hold', 'dismiss'].includes(choice)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const plan = choice !== 'hold' && choice !== 'dismiss'
+  const experiment = decision?.action === 'test' ? decision : finding
+  const due = data.workspace.product.due
+  function field(name: string, initial = '') {
+    // Owner and rationale follow the decision. Dates and plans can differ between options.
+    const key = name === 'owner' || name === 'notes' ? name : choice + '.' + name
+    return {
+      name,
+      value: draft[key] ?? initial,
+      onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+        setDraft({ ...draft, [key]: e.target.value }),
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
     try {
       const f = fields(e.currentTarget)
       if (!plan && !f.notes) throw Error('Enter a reason for this decision.')
-      if (plan && !(f.owner && f.hypothesis && f.test && f.metric))
-        throw Error('Enter an owner, hypothesis, plan and success metric.')
-      await act('decide', {
-        findingId: finding.id,
-        actionTaken: choice,
-        owner: '',
-        due: '',
-        test: '',
-        hypothesis: '',
-        guardrail: '',
-        metric: '',
-        baseline: '',
-        ...f,
-      })
+      if (plan && !(f.owner && f.test)) throw Error('Enter an owner and a plan.')
+      if (choice === 'test' && !(f.hypothesis && f.metric))
+        throw Error('Enter a hypothesis and success metric.')
+      const values = { ...f, actionTaken: choice }
+      if (decision) await act('correctDecision', { id: decision.id, ...values })
+      else await act('decide', { findingId: finding!.id, ...values })
       saved()
     } catch (e) {
       setError((e as Error).message)
     }
   }
   return (
-    <Modal overline={finding.theme} title="Log a decision" close={close} busy={busy}>
-      <form onSubmit={submit}>
-        <fieldset className="stack" disabled={busy}>
+    <form onSubmit={submit}>
+      <fieldset className="stack" disabled={busy}>
+        {finding && !decision && (
           <div className="decision-context">
             <b>{finding.title}</b>
             <p>{finding.summary}</p>
           </div>
-          <label className="field">
-            Decision
-            <select
-              value={choice}
-              onChange={(e) => {
-                setError('')
-                setChoice(e.target.value as Decision['action'])
-              }}
-              data-first
-            >
-              {Object.entries(decisionActions).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {plan && (
-            <>
-              <div className="form-grid">
-                <label className="field">
-                  Owner
-                  <input required name="owner" maxLength={70} defaultValue={data.user.name} />
-                </label>
-                <label className="field">
-                  Due date
-                  <input
-                    required
-                    name="due"
-                    type="date"
-                    defaultValue={data.workspace.product.due >= iso() ? data.workspace.product.due : iso(7)}
-                  />
-                </label>
-              </div>
+        )}
+        <label className="field">
+          Decision
+          <select
+            value={choice}
+            onChange={(e) => {
+              setError('')
+              setChoice(e.target.value as Decision['action'])
+            }}
+            data-first
+            autoFocus={!!decision}
+          >
+            {Object.entries(decisionActions).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {plan && (
+          <>
+            <div className="form-grid">
+              <label className="field">
+                Owner
+                <input required maxLength={70} {...field('owner', decision?.owner || data.user.name)} />
+              </label>
+              <label className="field">
+                {choice === 'watch' ? 'Next check-in' : choice === 'interview' ? 'Interview by' : 'Due date'}
+                <input
+                  required
+                  type="date"
+                  {...field(
+                    'due',
+                    (decision?.action === choice && decision.due) || (due >= iso() ? due : iso(7)),
+                  )}
+                />
+              </label>
+            </div>
+            {choice === 'test' && (
               <label className="field">
                 Hypothesis
                 <textarea
                   required
                   rows={2}
-                  name="hypothesis"
-                  defaultValue={finding.hypothesis}
                   maxLength={1200}
+                  {...field('hypothesis', experiment?.hypothesis)}
                 />
               </label>
-              <label className="field">
-                Plan
-                <textarea required rows={3} name="test" defaultValue={finding.test} maxLength={1200} />
-              </label>
-              <label className="field">
-                Success metric
-                <textarea rows={2} required name="metric" defaultValue={finding.metric} maxLength={1200} />
-              </label>
-              <label className="field">
-                Baseline
-                <input
-                  name="baseline"
-                  placeholder="Current value or how you’ll measure it"
-                  maxLength={1200}
-                />
-              </label>
-              <label className="field">
-                Guardrail
-                <textarea rows={2} name="guardrail" defaultValue={finding.guardrail} maxLength={1200} />
-              </label>
-            </>
-          )}
-          <label className="field">
-            {plan ? 'Notes (optional)' : 'Reason'}
-            <textarea
-              rows={2}
-              name="notes"
-              placeholder="What would change your mind?"
-              maxLength={1200}
-              required={!plan}
-            />
-          </label>
-          <p className="footnote muted">
-            Saving records your review of this finding and its evidence. It won’t publish the brief.
-          </p>
-          <ErrorText message={error} />
-          <div className="form-actions">
-            <button className="btn" type="button" onClick={close}>
-              Cancel
-            </button>
-            <button className="btn primary">
-              <Check size={16} />
-              {busy ? 'Saving…' : 'Save decision'}
-            </button>
-          </div>
-        </fieldset>
-      </form>
-    </Modal>
+            )}
+            <label className="field">
+              {planLabel[choice]}
+              <textarea
+                required
+                rows={3}
+                maxLength={1200}
+                placeholder={
+                  choice === 'watch'
+                    ? 'Which signals will you track, and how often?'
+                    : choice === 'interview'
+                      ? 'Describe the people to speak with and what you want to learn.'
+                      : undefined
+                }
+                {...field(
+                  'test',
+                  decision?.action === choice ? decision.test : choice === 'test' ? finding?.test : '',
+                )}
+              />
+            </label>
+            {choice === 'test' && (
+              <>
+                <label className="field">
+                  Success metric
+                  <textarea rows={2} required maxLength={1200} {...field('metric', experiment?.metric)} />
+                </label>
+                <label className="field">
+                  Baseline
+                  <input
+                    placeholder="Current value or how you’ll measure it"
+                    maxLength={1200}
+                    {...field('baseline', decision?.action === 'test' ? decision.baseline : '')}
+                  />
+                </label>
+                <label className="field">
+                  What to protect
+                  <textarea rows={2} maxLength={1200} {...field('guardrail', experiment?.guardrail)} />
+                </label>
+                {decision?.action === 'test' && decision.shippedAt && (
+                  <label className="field">
+                    Launch date (UTC)
+                    <input type="date" max={iso()} {...field('shippedAt', decision.shippedAt.slice(0, 10))} />
+                    <span className="footnote">
+                      Clear the date to undo shipment and move results to history.
+                    </span>
+                  </label>
+                )}
+              </>
+            )}
+          </>
+        )}
+        <label className="field">
+          {plan ? 'Reason (optional)' : 'Reason'}
+          <textarea
+            rows={2}
+            placeholder="What led to this choice?"
+            maxLength={1200}
+            required={!plan}
+            {...field('notes', decision?.notes)}
+          />
+        </label>
+        <p className="footnote muted">
+          {decision
+            ? 'The previous choice stays in correction history. Changing the decision type also moves earlier results there.'
+            : 'Saving records your review of this finding and its evidence.'}
+          {data.workspace.approved && ' The brief will return to Draft.'}
+        </p>
+        <ErrorText message={error} />
+        <div className="form-actions">
+          <button className="btn" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="btn primary">
+            <Check size={16} />
+            {busy ? 'Saving…' : decision ? 'Save correction' : 'Save decision'}
+          </button>
+        </div>
+      </fieldset>
+    </form>
   )
 }
 
@@ -217,7 +278,7 @@ export function Decisions({
         <Empty
           icon={<BookOpenCheck />}
           title="No decisions recorded"
-          body="Review a finding in the brief, choose a next step, and track what changes after it ships."
+          body="Choose a next step in the brief, then return here to record check-ins or test results."
         >
           <button className="btn primary" onClick={goBrief}>
             Open brief <ArrowRight size={15} />
@@ -255,6 +316,8 @@ export function Decisions({
                 {[decisionActions[d.action], d.owner || d.reviewer, decisionTiming(d)]
                   .filter(Boolean)
                   .join(' · ')}
+                {d.evidenceChanges?.length ? ' · Evidence updated' : ''}
+                {d.corrections?.length ? ' · Corrected' : ''}
               </span>
             </span>
             <Chip {...statuses[displayStatus(d)]} />
@@ -291,6 +354,65 @@ function Checkpoints({ decision: d }: { decision: Decision }) {
   )
 }
 
+function DecisionValues({ decision: d }: { decision: DecisionRecord }) {
+  const experiment = d.action === 'test'
+  const dueLabel =
+    d.action === 'watch'
+      ? 'Next check-in'
+      : d.action === 'interview'
+        ? 'Interview by'
+        : d.shippedAt
+          ? 'Original due date'
+          : 'Due'
+  return (
+    <dl className="pairs">
+      {[
+        ['Reason', d.notes],
+        ['Owner', d.owner],
+        [dueLabel, d.due && formatDate(d.due)],
+        ['Hypothesis', experiment && d.hypothesis],
+        [planLabel[d.action], planLabel[d.action] && d.test],
+        ['Metric', experiment && d.metric],
+        ['Baseline', experiment && d.baseline],
+        ['What to protect', experiment && d.guardrail],
+        ['Shipped', experiment && d.shippedAt && formatDate(d.shippedAt)],
+      ].map(
+        ([k, v]) =>
+          v && (
+            <div key={String(k)}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  )
+}
+
+function Reviews({ decision: d }: { decision: DecisionRecord }) {
+  return d.reviews?.map((r, i) => (
+    <div key={i} className="decision-context">
+      <b>
+        {outcomeLabel(d, r.date)} · {formatDate(r.date, true, true)}
+      </b>
+      <p>{r.result}</p>
+      {r.denominator != null && r.numerator != null && (
+        <p>
+          {r.numerator} of {r.denominator} · {((100 * r.numerator) / r.denominator).toFixed(1)}%
+        </p>
+      )}
+      {r.followUp && (
+        <p>
+          <b>Next step</b> {r.followUp}
+        </p>
+      )}
+      {r.nextDue && <p>Next check-in · {formatDate(r.nextDue)}</p>}
+    </div>
+  ))
+}
+
+type Phase = 'detail' | 'ship' | 'outcome' | 'checkin' | 'correct'
+
 export function DecisionDetail({
   data,
   index,
@@ -299,32 +421,48 @@ export function DecisionDetail({
   decision: d,
   close,
   view,
-}: { decision: Decision; close: () => void; view: (e: Evidence) => void } & EvidenceProps) {
-  const [phase, setPhase] = useState<'detail' | 'ship' | 'outcome'>('detail')
+  reviewFinding,
+}: {
+  decision: Decision
+  close: () => void
+  view: (e: Evidence) => void
+  reviewFinding?: (finding: Finding) => void
+} & EvidenceProps) {
+  const [phase, setPhase] = useState<Phase>('detail')
   const [error, setError] = useState('')
   const detailAction = useRef<HTMLButtonElement>(null)
+  const correctAction = useRef<HTMLButtonElement>(null)
   const previousPhase = useRef(phase)
   useLayoutEffect(() => {
-    if (phase === 'detail' && previousPhase.current !== 'detail') detailAction.current?.focus()
+    if (phase === 'detail' && previousPhase.current !== 'detail') {
+      const target = previousPhase.current === 'correct' ? correctAction : detailAction
+      target.current?.focus()
+    }
     previousPhase.current = phase
   }, [phase])
 
-  const canReview = data.user.role !== 'analyst'
-  const canShip = d.status === 'planned' && d.action !== 'hold' && d.action !== 'dismiss'
-  const canReadout = d.status === 'shipped' || d.status === 'reviewed'
+  const invalidated = d.status === 'invalidated'
+  const canReview = data.user.role !== 'analyst' && !invalidated
+  const canShip = d.action === 'test' && d.status === 'planned'
+  const canReadout = d.action === 'test' && (d.status === 'shipped' || d.status === 'reviewed')
+  const canCheck = d.action === 'interview' || d.action === 'watch'
   const status = statuses[displayStatus(d)].label
   const rows = index.getRows(d.evidenceIds)
+  const finding = data.workspace.analysis?.findings.find((f) => f.id === d.findingId)
+  const checkin = phase === 'checkin'
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
     try {
-      if (phase === 'ship') await act('ship', { id: d.id })
+      const { numerator, denominator, ...values } = fields(e.currentTarget)
+      if (phase === 'ship') await act('ship', { id: d.id, shippedAt: values.shippedAt })
       else {
-        const { numerator, denominator, ...values } = fields(e.currentTarget)
-        if (!values.result || !values.followUp) throw Error('Enter a result and a next step.')
-        if (!!numerator != !!denominator || Number(numerator) > Number(denominator))
+        if (!values.result || (!checkin && !values.followUp))
+          throw Error(checkin ? 'Enter a check-in note.' : 'Enter a result and a next step.')
+        if (!!numerator !== !!denominator || Number(numerator) > Number(denominator))
           throw Error('Provide both counts, with the result no larger than the total.')
-        await act('outcome', {
+        await act(checkin ? 'checkin' : 'outcome', {
           id: d.id,
           ...values,
           ...(numerator ? { numerator: Number(numerator), denominator: Number(denominator) } : {}),
@@ -335,13 +473,14 @@ export function DecisionDetail({
       setError((e as Error).message)
     }
   }
-  const change = (mode: typeof phase) => {
+  const change = (mode: Phase) => {
     setError('')
     setPhase(mode)
   }
+  const back = () => change('detail')
   return (
     <Modal
-      title={d.title}
+      title={phase === 'correct' ? 'Correct decision' : d.title}
       close={close}
       overline={d.status === 'dismissed' ? status : decisionActions[d.action] + ' · ' + status}
       busy={busy}
@@ -351,56 +490,75 @@ export function DecisionDetail({
           <div className="muted">
             Logged by {d.reviewer} on {formatDate(d.createdAt)}
           </div>
-          {d.status === 'invalidated' && (
-            <ErrorText message="Supporting evidence changed or was removed. Revisit this decision with the current brief." />
+          {invalidated && (
+            <ErrorText message="Supporting evidence changed or was removed. The original plan, reason and results were cleared to protect source content." />
           )}
-          <dl className="pairs">
-            {[
-              ['Owner', d.owner],
-              [d.shippedAt ? 'Original due date' : 'Due', d.due && formatDate(d.due)],
-              ['Hypothesis', d.hypothesis],
-              ['Plan', d.test],
-              ['Metric', d.metric],
-              ['Baseline', d.baseline],
-              ['Guardrail', d.guardrail],
-              ['Notes', d.notes],
-              ['Shipped', d.shippedAt && formatDate(d.shippedAt)],
-            ].map(
-              ([k, v]) =>
-                v && (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ),
-            )}
-          </dl>
-          {canReadout && <Checkpoints decision={d} />}
-          {d.reviews?.map((r, i) => (
-            <div key={i} className="decision-context">
-              <b>
-                {outcomeLabel(d, r.date)} · {formatDate(r.date, true, true)}
-              </b>
-              <p>{r.result}</p>
-              {r.denominator != null && r.numerator != null && (
-                <p>
-                  {r.numerator} of {r.denominator} · {((100 * r.numerator) / r.denominator).toFixed(1)}%
-                </p>
-              )}
-              <p>
-                <b>Next step</b> {r.followUp}
-              </p>
+          {!!d.evidenceChanges?.length && (
+            <div className="decision-context">
+              <b>Evidence updated</b>
+              {d.evidenceChanges.map((change, i) => {
+                const row = rows.find((entry) => entry.id === change.evidenceId)
+                return (
+                  <p key={i}>
+                    {change.fields.join(', ')} · Revision {change.revision} · {formatDate(change.at)}{' '}
+                    {row && (
+                      <button type="button" className="text-action" onClick={() => view(row)}>
+                        View {row.product} record
+                      </button>
+                    )}
+                  </p>
+                )
+              })}
             </div>
-          ))}
-          {canReview && canShip && (
-            <button ref={detailAction} className="btn primary" onClick={() => change('ship')}>
-              <Rocket size={15} /> Mark as shipped
-            </button>
           )}
-          {canReview && canReadout && (
-            <button ref={detailAction} className="btn primary" onClick={() => change('outcome')}>
-              <TimerReset size={15} /> Record outcome
-            </button>
+          {(invalidated || !!d.evidenceChanges?.length) &&
+            (finding && reviewFinding ? (
+              <button type="button" className="btn" onClick={() => reviewFinding(finding)}>
+                Review current finding <ArrowRight size={15} />
+              </button>
+            ) : (
+              !finding && <p className="muted">The current brief has no matching finding.</p>
+            ))}
+          {!invalidated && <DecisionValues decision={d} />}
+          {canReadout && <Checkpoints decision={d} />}
+          {canReview && (
+            <div className="row">
+              {canShip && (
+                <button ref={detailAction} className="btn primary" onClick={() => change('ship')}>
+                  <Rocket size={15} /> Mark as shipped
+                </button>
+              )}
+              {canReadout && (
+                <button ref={detailAction} className="btn primary" onClick={() => change('outcome')}>
+                  <TimerReset size={15} /> Record outcome
+                </button>
+              )}
+              {canCheck && (
+                <button ref={detailAction} className="btn primary" onClick={() => change('checkin')}>
+                  <TimerReset size={15} /> Record check-in
+                </button>
+              )}
+              <button ref={correctAction} className="btn" onClick={() => change('correct')}>
+                Correct decision
+              </button>
+            </div>
+          )}
+          <Reviews decision={d} />
+          {!!d.corrections?.length && (
+            <details className="extra">
+              <summary>Correction history ({d.corrections.length})</summary>
+              <div className="stack">
+                {d.corrections.map(({ at, by, previous }, i) => (
+                  <div key={i} className="stack">
+                    <b>
+                      {decisionActions[previous.action]} · Corrected by {by} on {formatDate(at, true, true)}
+                    </b>
+                    <DecisionValues decision={previous} />
+                    <Reviews decision={previous} />
+                  </div>
+                ))}
+              </div>
+            </details>
           )}
           {!!rows.length && (
             <details className="extra">
@@ -409,31 +567,48 @@ export function DecisionDetail({
             </details>
           )}
         </div>
+      ) : phase === 'correct' ? (
+        <DecisionEditor
+          data={data}
+          act={act}
+          busy={busy}
+          decision={d}
+          finding={finding}
+          close={back}
+          saved={back}
+        />
       ) : (
         <form onSubmit={submit}>
           <fieldset className="stack" disabled={busy}>
             {phase === 'ship' ? (
-              <p>
-                Confirm this action was shipped today. The 7-day and 30-day follow-ups will be measured from
-                now.
-              </p>
+              <>
+                <label className="field">
+                  Launch date (UTC)
+                  <input required type="date" name="shippedAt" defaultValue={iso()} max={iso()} />
+                </label>
+                <p className="footnote">The 7-day and 30-day follow-ups start from this date.</p>
+              </>
             ) : (
               <>
-                <p className="muted">{d.metric}</p>
-                {d.shippedAt && !checkpointDay(d.shippedAt, Date.now()) && (
+                <p className="muted">{checkin ? d.test : d.metric}</p>
+                {!checkin && d.shippedAt && !checkpointDay(d.shippedAt, Date.now()) && (
                   <p className="footnote">
                     Early outcomes stay in the log. Both follow-ups will still be scheduled.
                   </p>
                 )}
                 <label className="field">
-                  Result
+                  {checkin ? (d.action === 'watch' ? 'What changed?' : 'What did you learn?') : 'Result'}
                   <textarea
                     rows={3}
                     autoFocus
                     name="result"
                     required
                     maxLength={1200}
-                    placeholder="What happened? Include uncertainties."
+                    placeholder={
+                      checkin
+                        ? 'Add a short note without personal details.'
+                        : 'What happened? Include uncertainties.'
+                    }
                   />
                 </label>
                 <div className="form-grid">
@@ -447,29 +622,39 @@ export function DecisionDetail({
                   </label>
                 </div>
                 <label className="field">
-                  Next step
+                  Next step{checkin && ' (optional)'}
                   <textarea
                     rows={2}
-                    required
+                    required={!checkin}
                     name="followUp"
                     maxLength={1200}
-                    placeholder="Keep, change, or stop?"
+                    placeholder={checkin ? 'What will you look into next?' : 'Keep, change, or stop?'}
                   />
                 </label>
+                {checkin && (
+                  <label className="field">
+                    Next check-in (optional)
+                    <input
+                      name="nextDue"
+                      type="date"
+                      min={iso()}
+                      defaultValue={d.action === 'watch' ? iso(7) : ''}
+                    />
+                    <span className="footnote">
+                      Leave blank to finish without scheduling another check-in.
+                    </span>
+                  </label>
+                )}
               </>
             )}
+            {data.workspace.approved && <p className="footnote">Saving will return the brief to Draft.</p>}
             <ErrorText message={error} />
             <div className="form-actions">
-              <button
-                type="button"
-                autoFocus={phase === 'ship'}
-                className="btn"
-                onClick={() => change('detail')}
-              >
+              <button type="button" autoFocus={phase === 'ship'} className="btn" onClick={back}>
                 Cancel
               </button>
               <button className="btn primary">
-                {phase === 'ship' ? 'Confirm shipment' : 'Save outcome'}
+                {phase === 'ship' ? 'Confirm shipment' : checkin ? 'Save check-in' : 'Save outcome'}
               </button>
             </div>
           </fieldset>

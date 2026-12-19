@@ -10,11 +10,12 @@ export function checkpointDay(shippedAt: string, at: number) {
 }
 
 export function checkpoints({
+  action,
   shippedAt,
   status,
   reviews,
-}: Pick<Decision, 'shippedAt' | 'status' | 'reviews'>) {
-  if (!shippedAt || status === 'invalidated') return []
+}: Pick<Decision, 'shippedAt' | 'status' | 'reviews'> & Partial<Pick<Decision, 'action'>>) {
+  if ((action && action !== 'test') || !shippedAt || status === 'invalidated') return []
   const active = checkpointDay(shippedAt, Date.now())
   const completed = new Set(reviews?.map((r) => checkpointDay(shippedAt, Date.parse(r.date))))
   return days.map((day) => {
