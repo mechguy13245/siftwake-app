@@ -486,10 +486,11 @@ test('editing a cited app version previews the impact and links back to the perm
   await page.getByLabel('Search evidence').fill('afraid I will spend all my credits')
   await page.locator('.record').first().click()
   await button(modal, 'Edit').click()
+  await modal.getByText('Source details').click()
   await modal.locator('[name=version]').fill('1.0.1')
   await expect(modal).toContainText('Changed · App version')
   await expect(modal).toContainText(title)
-  await expect(modal).toContainText('preserve decision history')
+  await expect(modal).toContainText('preserves decision history')
   await button(modal, 'Save changes').click()
   await page
     .getByRole('button', { name: 'Review decision · ' + title })
