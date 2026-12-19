@@ -43,7 +43,10 @@ export function useModalHistory(ref: RefObject<HTMLDialogElement | null>, close:
     return () => {
       modal.removeEventListener('input', onInput)
       stack.splice(stack.indexOf(request), 1)
-      if (!stack.length) window.removeEventListener('popstate', back)
+      // A save can dismiss several nested panels at once. Only the last one
+      // should remove the single history entry shared by the stack.
+      if (stack.length) return
+      window.removeEventListener('popstate', back)
       // Switching from a finding to its editor often replaces a dialog in one commit.
       queueMicrotask(() => {
         if (!stack.length && history.state?.siftwakeModal) history.back()
