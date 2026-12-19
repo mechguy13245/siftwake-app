@@ -1,0 +1,705 @@
+import { useRef, useState, useMemo, type FormEvent } from 'react'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  ChevronDown,
+  Upload,
+  Search,
+  FilePlus2,
+  FileText,
+  Trash2,
+  Pencil,
+  ListFilter,
+  Star,
+  RefreshCw,
+  CheckCircle2,
+  Download,
+  OctagonAlert,
+} from 'lucide-react'
+import type { Snapshot, Evidence, Kind, RecordInput, Act, Run } from '../lib/types'
+import type { Index } from './analysisView'
+import {
+  Badge,
+  Chip,
+  Empty,
+  Modal,
+  ErrorText,
+  formatDate,
+  formatCount,
+  iso,
+  kindNames,
+  toneLabels,
+  sentiments,
+  WebLink,
+} from './ui'
+
+export type EvidenceProps = { data: Snapshot; index: Index; busy: boolean; act: Act }
+export type Filter = { product?: string; kind?: Kind; tone?: string; source?: string; search?: string }
+export type Editor = { mode: 'new' } | { mode: 'edit' | 'delete'; entry: Evidence }
+
+function toneChip(index: Index, id: string) {
+  const tone = index.tone(id)
+  return tone ? <Chip tone={tone} label={toneLabels[tone]} /> : <Chip label="Unclassified" />
+}
+
+export function EvidenceDetails({
+  index,
+  data,
+  entry,
+  openEditor,
+}: {
+  index: Index
+  data: Snapshot
+  entry: Evidence
+  openEditor?: (editor: Editor) => void
+}) {
+  const w = data.workspace,
+    source = w.sources.find((s) => s.id === entry.sourceId)
+  const canWrite = data.user.role !== 'reviewer' && openEditor
+  return (
+    <article className="evidence-detail">
+      <div className="section-row">
+        <div className="row">
+          <Badge name={entry.product} />
+          <b>{entry.product}</b>
+          {toneChip(index, entry.id)}
+        </div>
+        {!!entry.rating && (
+          <span className="rating">
+            <Star size={14} fill="currentColor" /> {entry.rating}/5
+          </span>
+        )}
+      </div>
+      <div className="details-meta">
+        {[
+          source?.name,
+          kindNames[entry.kind],
+          entry.country,
+          entry.language,
+          entry.version && 'v' + entry.version,
+          formatDate(entry.date),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
+      <blockquote>{entry.text}</blockquote>
+      {entry.kind === 'event' && entry.denominator != null && entry.numerator != null && (
+        <div className="event-total">
+          {entry.numerator} of {entry.denominator} observed ·{' '}
+          {((100 * entry.numerator) / entry.denominator).toFixed(1)}%
+        </div>
+      )}
+      <WebLink url={entry.url}>
+        View source <ArrowUpRight size={14} />
+      </WebLink>
+      {index.observations.get(entry.id)?.map((o, i) => (
+        <section className="coding" key={i}>
+          <div className="row">
+            <b>{o.theme}</b>
+            <Chip label={toneLabels[o.sentiment]} tone={o.sentiment} />
+          </div>
+          <dl className="pairs">
+            {(
+              [
+                ['Goal', o.goal],
+                ['Barrier', o.barrier],
+                ['Benefit', o.benefit],
+                ['Workaround', o.workaround],
+                [entry.kind === 'event' ? 'Observed action' : 'Reported action', o.action],
+              ] as const
+            ).map(
+              ([k, v]) =>
+                v && (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ),
+            )}
+          </dl>
+        </section>
+      ))}
+      <div className="details-meta">
+        Revision {entry.revision} · Imported {formatDate(entry.importedAt)} · Expires{' '}
+        {formatDate(entry.expiresAt)}
+      </div>
+      {!!canWrite && (
+        <div className="row">
+          {source?.provider === 'manual' && (
+            <button className="btn small" onClick={() => openEditor({ mode: 'edit', entry })}>
+              <Pencil size={14} /> Edit
+            </button>
+          )}
+          <button className="btn small danger" onClick={() => openEditor({ mode: 'delete', entry })}>
+            <Trash2 size={14} /> Delete
+          </button>
+        </div>
+      )}
+    </article>
+  )
+}
+
+export function EvidenceList({
+  entries,
+  index,
+  view,
+}: {
+  entries: Evidence[]
+  index: Index
+  view: (entry: Evidence) => void
+}) {
+  const [visible, setVisible] = useState(30)
+  return (
+    <div className="records">
+      {entries.slice(0, visible).map((e) => {
+        const topics = [...new Set(index.observations.get(e.id)?.map((o) => o.theme))]
+        return (
+          <button className="record" key={e.id} onClick={() => view(e)}>
+            <Badge name={e.product} />
+            <span className="record-main">
+              <span className="record-header">
+                <b>{e.product}</b>
+                <span className="record-kind">
+                  {kindNames[e.kind]}
+                  {e.country ? ' · ' + e.country : ''}
+                </span>
+                {toneChip(index, e.id)}
+              </span>
+              <span className="record-text">{e.text}</span>
+              {!!topics.length && <span className="record-topics">{topics.join(' · ')}</span>}
+            </span>
+            <span className="record-date">{formatDate(e.date, false)}</span>
+            <ChevronRight size={16} />
+          </button>
+        )
+      })}
+      {entries.length > visible && (
+        <button className="btn more" onClick={() => setVisible((n) => n + 30)}>
+          Show {Math.min(30, entries.length - visible)} more <ChevronDown size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function Inbox({
+  data,
+  index,
+  filter,
+  setFilter,
+  view,
+  add,
+}: {
+  data: Snapshot
+  index: Index
+  filter: Filter
+  setFilter: (f: Filter) => void
+  view: (entry: Evidence) => void
+  add: () => void
+}) {
+  const w = data.workspace
+  const entries = useMemo(() => {
+    const q = filter.search?.trim().toLowerCase()
+    return w.evidence
+      .filter(
+        (e) =>
+          (!filter.product || filter.product === e.product) &&
+          (!filter.kind || filter.kind === e.kind) &&
+          (!filter.source || filter.source === e.sourceId) &&
+          (!filter.tone || filter.tone === (index.tone(e.id) ?? 'unclassified')) &&
+          (!q ||
+            [
+              e.product,
+              e.text,
+              e.country,
+              e.language,
+              e.version,
+              ...(index.observations.get(e.id) ?? []).map((o) => o.theme),
+            ]
+              .join(' ')
+              .toLowerCase()
+              .includes(q)),
+      )
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+  }, [filter, w.evidence, index])
+  const options = [
+    [
+      'product',
+      'All products',
+      Array.from(new Set(w.evidence.map((e) => e.product)))
+        .sort()
+        .map((p) => [p, p]),
+    ],
+    ['kind', 'All types', Object.entries(kindNames)],
+    [
+      'tone',
+      'All sentiment',
+      [...sentiments.map((s) => [s, toneLabels[s]]), ['unclassified', 'Unclassified']],
+    ],
+    ['source', 'All sources', w.sources.map((s) => [s.id, s.name])],
+  ] as const
+  if (!w.evidence.length)
+    return (
+      <section className="panel">
+        <Empty
+          title="No evidence yet"
+          body={
+            data.user.role === 'reviewer'
+              ? 'Your team can add authorized notes or connect a source.'
+              : 'Start with a research note, an interview, or a CSV of approved feedback.'
+          }
+          icon={<FileText />}
+        >
+          {data.user.role !== 'reviewer' && (
+            <button className="btn primary" onClick={add}>
+              <FilePlus2 size={16} /> Add evidence
+            </button>
+          )}
+        </Empty>
+      </section>
+    )
+  return (
+    <section className="panel inbox">
+      <div className="filters">
+        <label className="search">
+          <Search size={16} />
+          <input
+            type="search"
+            aria-label="Search evidence"
+            placeholder="Search text, topics, products…"
+            value={filter.search ?? ''}
+            onChange={(e) => setFilter({ ...filter, search: e.currentTarget.value })}
+          />
+        </label>
+        {options.map(([name, title, opts]) => (
+          <select
+            key={name}
+            aria-label={title}
+            value={filter[name] ?? ''}
+            onChange={(e) => setFilter({ ...filter, [name]: e.currentTarget.value })}
+          >
+            <option value="">{title}</option>
+            {opts.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ))}
+      </div>
+      <div className="list-summary">
+        <span aria-live="polite">{formatCount(entries.length, 'record')} · Newest first</span>
+        {Object.values(filter).some(Boolean) && (
+          <button className="text-action" onClick={() => setFilter({})}>
+            Reset filters
+          </button>
+        )}
+      </div>
+      {entries.length ? (
+        <EvidenceList key={JSON.stringify(filter) + w.revision} entries={entries} index={index} view={view} />
+      ) : (
+        <Empty
+          icon={<ListFilter />}
+          title="No matching records"
+          body="Try another search or remove a filter."
+        />
+      )}
+    </section>
+  )
+}
+
+export function EvidenceEditor({
+  editor,
+  data,
+  busy,
+  act,
+  close,
+}: { editor: Editor; close: () => void } & EvidenceProps) {
+  const w = data.workspace
+  const original = editor.mode === 'new' ? undefined : editor.entry
+  const [method, setMethod] = useState<'note' | 'csv'>('note')
+  const [kind, setKind] = useState<Kind>(original?.kind ?? 'interview')
+  const [csv, setCsv] = useState('')
+  const [file, setFile] = useState('')
+  const [error, setError] = useState('')
+  const [result, setResult] = useState<Run>()
+  const [reading, setReading] = useState(false)
+  const [auth, setAuth] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const products =
+    kind === 'event'
+      ? [w.product.name]
+      : Array.from(
+          new Set([
+            w.product.name,
+            ...w.product.competitors.map((c) => c.name),
+            ...(original ? [original.product] : []),
+          ]),
+        )
+  const canSubmit = w.demo || auth
+  const adding = editor.mode === 'new'
+  const removing = editor.mode === 'delete'
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const get = (key: string) => String(form.get(key) ?? '').trim()
+    setError('')
+    try {
+      if (removing) {
+        await act('delete', { id: original?.id })
+        close()
+        return
+      }
+      if (!canSubmit) throw Error('Confirm permission before adding evidence.')
+      if (method === 'csv') {
+        const { run } = await act('csv', { csv, consent: true })
+        if (run) setResult(run)
+        else close()
+        return
+      }
+      const date = get('date')
+      const record: RecordInput = {
+        product: get('product'),
+        kind,
+        date: original?.date.slice(0, 10) === date ? original.date : date,
+        text: get('text'),
+        country: get('country').toUpperCase() || undefined,
+        language: get('language') || undefined,
+        version: get('version') || undefined,
+        url: get('url') || undefined,
+        externalId: original?.externalId,
+        ...(kind === 'event'
+          ? { numerator: Number(get('numerator')), denominator: Number(get('denominator')) }
+          : { rating: get('rating') ? Number(get('rating')) : undefined }),
+      }
+      if (kind === 'event' && Number(record.numerator) > Number(record.denominator))
+        throw Error('The event count cannot exceed the total.')
+      await act(adding ? 'note' : 'edit', { id: original?.id, record, consent: true })
+      close()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <Modal
+      title={
+        result ? 'Import report' : adding ? 'Add evidence' : removing ? 'Delete evidence?' : 'Edit evidence'
+      }
+      overline={w.demo ? 'Sample workspace' : w.product.name}
+      close={close}
+      busy={busy}
+    >
+      {result ? (
+        <div className="stack">
+          <div className="row">
+            {result.status === 'success' ? <CheckCircle2 size={19} /> : <OctagonAlert size={19} />}
+            <b>
+              {result.status === 'success'
+                ? 'Import complete'
+                : result.status === 'partial'
+                  ? 'Some records were skipped'
+                  : 'Import failed'}
+            </b>
+          </div>
+          <p>
+            {result.accepted} accepted · {result.updated} updated · {result.duplicates} duplicates
+          </p>
+          {result.errors.map((err, i) => (
+            <p key={i} className="error-text">
+              {err}
+            </p>
+          ))}
+          <div className="form-actions">
+            {result.errors.length > 0 && (
+              <button className="btn" onClick={() => setResult(undefined)}>
+                Correct CSV
+              </button>
+            )}
+            <button className="btn primary" onClick={close}>
+              Done
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submit}>
+          <fieldset disabled={busy || reading} className="stack">
+            {removing ? (
+              <>
+                <p>
+                  Remove this record and the analysis based on it? Related decisions may be invalidated. This
+                  action cannot be undone.
+                </p>
+                <blockquote>{original?.text}</blockquote>
+              </>
+            ) : (
+              <>
+                {adding && (
+                  <div className="segmented">
+                    <button
+                      type="button"
+                      aria-pressed={method === 'note'}
+                      onClick={() => {
+                        setMethod('note')
+                        setError('')
+                      }}
+                    >
+                      <Pencil size={14} /> Single record
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={method === 'csv'}
+                      onClick={() => {
+                        setMethod('csv')
+                        setError('')
+                      }}
+                    >
+                      <Upload size={14} /> Import CSV
+                    </button>
+                  </div>
+                )}
+                {method === 'note' ? (
+                  <>
+                    <div className="form-grid">
+                      <label className="field">
+                        Product
+                        <select
+                          required
+                          name="product"
+                          key={kind === 'event' ? 'owned' : 'all'}
+                          defaultValue={
+                            kind === 'event' ? w.product.name : (original?.product ?? w.product.name)
+                          }
+                        >
+                          {products.map((p) => (
+                            <option key={p}>{p}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Type
+                        <select
+                          name="kind"
+                          value={kind}
+                          onChange={(e) => setKind(e.currentTarget.value as Kind)}
+                        >
+                          {Object.entries(kindNames).map(([v, label]) => (
+                            <option key={v} value={v}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <label className="field">
+                      Evidence text
+                      <textarea
+                        name="text"
+                        data-first
+                        rows={4}
+                        defaultValue={original?.text}
+                        required
+                        maxLength={4000}
+                        placeholder={
+                          kind === 'event'
+                            ? 'Describe what you observed and how it was measured.'
+                            : 'Add the original wording without personal details.'
+                        }
+                      />
+                    </label>
+                    {kind === 'event' && (
+                      <div className="form-grid">
+                        <label className="field">
+                          Observed count
+                          <input
+                            required
+                            type="number"
+                            min={0}
+                            name="numerator"
+                            defaultValue={original?.numerator}
+                          />
+                        </label>
+                        <label className="field">
+                          Total eligible
+                          <input
+                            required
+                            type="number"
+                            min={1}
+                            name="denominator"
+                            defaultValue={original?.denominator}
+                          />
+                        </label>
+                      </div>
+                    )}
+                    <div className="form-grid">
+                      <label className="field">
+                        Date (UTC)
+                        <input
+                          required
+                          name="date"
+                          type="date"
+                          max={iso()}
+                          defaultValue={original?.date.slice(0, 10) ?? iso()}
+                        />
+                      </label>
+                      <label className="field">
+                        Country code
+                        <input
+                          name="country"
+                          pattern="[A-Za-z]{2,3}"
+                          maxLength={3}
+                          placeholder="Unknown"
+                          defaultValue={original ? original.country : w.product.country}
+                        />
+                      </label>
+                    </div>
+                    <details className="extra">
+                      <summary>Source details</summary>
+                      <div className="form-grid">
+                        <label className="field">
+                          Language
+                          <input name="language" defaultValue={original?.language} placeholder="en" />
+                        </label>
+                        <label className="field">
+                          Version
+                          <input name="version" defaultValue={original?.version} />
+                        </label>
+                        {kind !== 'event' && (
+                          <label className="field">
+                            Rating
+                            <select name="rating" defaultValue={original?.rating ?? ''}>
+                              <option value="">No rating</option>
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <option key={n} value={n}>
+                                  {n} / 5
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <label className="field">
+                          Source URL
+                          <input
+                            name="url"
+                            type="url"
+                            pattern="https://.+"
+                            defaultValue={original?.url}
+                            placeholder="https://…"
+                          />
+                        </label>
+                      </div>
+                    </details>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted">
+                      Required columns are text, product, kind and date. Match product names to this
+                      workspace. Use a unique externalId to update the same record on future imports.
+                    </p>
+                    <div className="row">
+                      <button className="btn" type="button" onClick={() => fileInput.current?.click()}>
+                        <Upload size={15} /> Choose CSV file
+                      </button>
+                      <a
+                        className="btn"
+                        href={
+                          'data:text/csv;charset=utf-8,' +
+                          encodeURIComponent(
+                            'text,product,kind,date,externalId,country,language,version,rating,url,numerator,denominator\n',
+                          )
+                        }
+                        download="helion-evidence.csv"
+                      >
+                        <Download size={15} /> Template
+                      </a>
+                    </div>
+                    <input
+                      hidden
+                      type="file"
+                      ref={fileInput}
+                      accept=".csv,text/csv"
+                      onChange={async (e) => {
+                        const f = e.currentTarget.files?.[0]
+                        e.currentTarget.value = ''
+                        if (!f) return
+                        setReading(true)
+                        setError('')
+                        try {
+                          if (f.size > 3000000) throw Error('Choose a CSV smaller than 3 MB.')
+                          const text = await f.text()
+                          setCsv(text)
+                          setFile(f.name)
+                        } catch (e) {
+                          setError((e as Error).message)
+                        } finally {
+                          setReading(false)
+                        }
+                      }}
+                    />
+                    <label className="field">
+                      {file || 'Paste CSV'}
+                      <textarea
+                        rows={6}
+                        className="mono"
+                        required
+                        value={csv}
+                        onChange={(e) => {
+                          setCsv(e.target.value)
+                          setFile('')
+                        }}
+                        placeholder="text,product,kind,date"
+                      />
+                    </label>
+                    <span className="muted footnote">
+                      Kinds include {Object.keys(kindNames).join(', ')}. Dates use YYYY-MM-DD. Events require
+                      numerator, denominator and your own product name.
+                    </span>
+                  </>
+                )}
+                {w.demo ? (
+                  <p className="footnote muted">
+                    Use fictional records only. All evidence in this workspace is labeled as sample data.
+                  </p>
+                ) : (
+                  <label className="consent">
+                    <input
+                      required
+                      type="checkbox"
+                      checked={auth}
+                      onChange={(e) => setAuth(e.currentTarget.checked)}
+                    />
+                    <span>
+                      I have permission to store and analyze this content under the manual source policy. It
+                      contains no sensitive details or unlicensed material.
+                    </span>
+                  </label>
+                )}
+              </>
+            )}
+            <ErrorText message={error} />
+            <div className="form-actions">
+              <button className="btn" type="button" onClick={close}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={removing ? 'btn destructive' : 'btn primary'}
+                disabled={!removing && (!canSubmit || (method === 'csv' && !csv.trim()))}
+              >
+                {busy && <RefreshCw size={14} className="spin" />}
+                {busy
+                  ? 'Processing…'
+                  : removing
+                    ? 'Delete evidence'
+                    : method === 'csv'
+                      ? 'Import CSV'
+                      : adding
+                        ? 'Save evidence'
+                        : 'Save changes'}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      )}
+    </Modal>
+  )
+}

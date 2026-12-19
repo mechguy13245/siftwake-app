@@ -1,0 +1,480 @@
+import { randomUUID } from 'node:crypto'
+import type { State } from './db'
+import type { Evidence, RecordInput, Source, Run, AnalysisInput, Decision } from '../types'
+import { expect, Problem } from './db'
+import { analyze, validateAnalysis } from '../analysis'
+import { normalize, configured, scan } from '../collect'
+import { SourceError } from '../connectors/records'
+import { date, iso, day } from './example'
+import { z } from 'zod'
+
+export function approvedConfig(w: State, s: Source) {
+  if (s.provider === 'manual') return true
+  if (w.demo || !s.configKey) return false
+  return (
+    process.env[s.configKey + '_WORKSPACE'] === w.id &&
+    process.env[s.configKey + '_PROVIDER'] === s.provider &&
+    configured(s)
+  )
+}
+export function needsPurge(w: State) {
+  return (
+    w.sources.some((s) => s.enabled && s.expires < date()) || w.evidence.some((e) => e.expiresAt <= iso())
+  )
+}
+// A saved alert must not be reused across different complete UTC windows.
+export function windowChanged(w: State) {
+  return (
+    !!w.analysis &&
+    w.analysis.generatedAt.slice(0, 10) !== date() &&
+    w.analysis.findings.some((f) => f.trends.some((t) => t.alert))
+  )
+}
+function invalidate(w: State, ids: Set<string>) {
+  for (const d of w.decisions)
+    if (d.evidenceIds.some((id) => ids.has(id))) {
+      Object.assign(d, {
+        title: 'Source changed or removed',
+        status: 'invalidated',
+        notes: '',
+        hypothesis: '',
+        test: '',
+        metric: '',
+        baseline: '',
+        guardrail: '',
+        evidenceIds: [],
+      })
+      delete d.reviews
+      delete d.followUp
+      delete d.result
+      delete d.numerator
+      delete d.denominator
+    }
+  delete w.analysis
+  delete w.approved
+}
+export function remove(w: State, ids: Set<string>) {
+  if (!ids.size) return
+  invalidate(w, ids)
+  w.evidence = w.evidence.filter((e) => !ids.has(e.id))
+}
+export function purge(w: State) {
+  const expired = new Set(w.sources.filter((s) => s.expires < date()).map((s) => s.id))
+  for (const s of w.sources)
+    if (expired.has(s.id)) {
+      s.enabled = false
+      delete w.cursors[s.id]
+      delete s.since
+    }
+  remove(
+    w,
+    new Set(w.evidence.filter((e) => expired.has(e.sourceId) || e.expiresAt <= iso()).map((e) => e.id)),
+  )
+}
+export function currentInput(w: State): AnalysisInput {
+  return { product: w.product, evidence: w.evidence, sources: w.sources, now: iso() }
+}
+export async function refresh(w: State) {
+  delete w.analysis
+  delete w.approved
+  delete w.analysisError
+  if (!w.evidence.length) return
+  const input = currentInput(w)
+  try {
+    const analysis = await analyze(input)
+    validateAnalysis(input, analysis)
+    w.analysis = analysis
+  } catch (e) {
+    console.error('Analysis stopped', e instanceof Error ? e.name : 'unknown')
+    w.analysisError =
+      'Analysis stopped. Verify the local model assets and retry. No unverified brief was saved.'
+  }
+}
+export function ensureBrief(w: State) {
+  expect(w.analysis, 'Generate a brief first.')
+  expect(w.analysis.findings.length, 'More evidence is needed before review.')
+  const input = { ...currentInput(w), now: w.analysis.generatedAt }
+  try {
+    validateAnalysis(input, w.analysis)
+  } catch {
+    throw new Problem('Evidence changed. Regenerate your brief.', 409)
+  }
+}
+const fingerprint = (e: RecordInput) =>
+  JSON.stringify([
+    e.product.toLowerCase(),
+    e.kind,
+    e.country,
+    e.language,
+    e.text.trim().toLowerCase().replace(/\s+/g, ' '),
+    e.kind === 'event' ? [e.date, e.numerator, e.denominator] : null,
+  ])
+function same(a: Evidence, b: RecordInput) {
+  const { id, sourceId, revision, importedAt, expiresAt, ...input } = a
+  return Object.keys({ ...input, ...b }).every(
+    (k) => input[k as keyof RecordInput] === b[k as keyof RecordInput],
+  )
+}
+// A renewal only affects new records. Editing must never extend a retained copy.
+export function expiry(s: Source, importedAt: string, observed: string, previous?: string) {
+  const start =
+    s.provider === 'manual' ? Date.parse(importedAt) : Math.min(Date.parse(importedAt), Date.parse(observed))
+  return new Date(
+    Math.min(
+      previous ? Date.parse(previous) : Infinity,
+      start + s.retentionDays * day,
+      Date.parse(s.expires) + day,
+    ),
+  ).toISOString()
+}
+export function ingest(
+  w: State,
+  s: Source,
+  rows: RecordInput[],
+  errors: string[] = [],
+  deletedIds: string[] = [],
+  editing?: string,
+): Run {
+  expect(s.enabled && s.expires >= date(), 'Source is paused or expired.')
+  const run: Run = {
+    id: randomUUID(),
+    sourceId: s.id,
+    at: iso(),
+    status: 'success',
+    accepted: 0,
+    updated: 0,
+    duplicates: 0,
+    deleted: 0,
+    errors: [...errors],
+  }
+  const deletes = new Set(deletedIds)
+  const removed = new Set(
+    w.evidence
+      .filter((e) => e.sourceId === s.id && e.externalId && deletes.has(e.externalId))
+      .map((e) => e.id),
+  )
+  run.deleted = removed.size
+  remove(w, removed)
+  const records = new Map(w.evidence.map((e) => [e.id, e]))
+  const sameSource = w.evidence.filter((e) => e.sourceId === s.id)
+  const ext = new Map(sameSource.filter((e) => e.externalId).map((e) => [e.externalId!, e.id]))
+  const seen = new Map(sameSource.map((e) => [fingerprint(e), e.id]))
+  for (const [i, raw] of rows.entries()) {
+    const row = normalize(raw)
+    const known = [w.product.name, ...w.product.competitors.map((c) => c.name)].find(
+      (n) => n.toLowerCase() === row.product.toLowerCase(),
+    )
+    if (!known || (row.kind === 'event' && known !== w.product.name)) {
+      run.errors.push(
+        'Row ' +
+          (i + 1) +
+          (known
+            ? ' requires a first-party product for observed events.'
+            : ' needs a product from the watchlist.'),
+      )
+      continue
+    }
+    row.product = known
+    if (row.externalId && deletes.has(row.externalId)) continue
+    const matched = row.externalId ? ext.get(row.externalId) : undefined
+    if (editing && matched && matched !== editing)
+      throw new Problem('This external ID belongs to another record.')
+    const id = editing || matched || randomUUID()
+    const old = records.get(id)
+    const hash = fingerprint(row)
+    if ((old && same(old, row)) || (seen.has(hash) && seen.get(hash) !== id)) {
+      if (editing && seen.get(hash) !== id)
+        throw new Problem('Another record already contains this feedback.')
+      if (old && !same(old, row)) {
+        invalidate(w, new Set([id]))
+        records.delete(id)
+        seen.delete(fingerprint(old))
+        if (old.externalId) ext.delete(old.externalId)
+        run.deleted++
+      }
+      run.duplicates++
+      continue
+    }
+    if (!old && records.size >= 1500) {
+      run.errors.push('Row ' + (i + 1) + ' exceeds the 1,500 record limit. Reduce the retention window.')
+      continue
+    }
+    const importedAt = old?.importedAt || run.at
+    const expiresAt = expiry(s, importedAt, row.date, old?.expiresAt)
+    if (expiresAt <= run.at) {
+      if (old) {
+        invalidate(w, new Set([id]))
+        records.delete(id)
+        seen.delete(fingerprint(old))
+        if (old.externalId) ext.delete(old.externalId)
+        run.deleted++
+      }
+      continue
+    }
+    const e: Evidence = {
+      ...row,
+      id,
+      sourceId: s.id,
+      revision: (old?.revision ?? 0) + 1,
+      importedAt,
+      expiresAt,
+    }
+    if (old) {
+      invalidate(w, new Set([id]))
+      seen.delete(fingerprint(old))
+      if (old.externalId) ext.delete(old.externalId)
+      run.updated++
+    } else run.accepted++
+    records.set(id, e)
+    seen.set(hash, id)
+    if (e.externalId) ext.set(e.externalId, id)
+  }
+  w.evidence = [...records.values()].sort((a, b) => b.date.localeCompare(a.date))
+  if (run.errors.length)
+    run.status = run.accepted + run.updated + run.deleted + run.duplicates ? 'partial' : 'failed'
+  if (run.status === 'success') {
+    s.lastSuccess = run.at
+    s.since ??= run.at
+    delete s.lastError
+  } else if (s.provider !== 'manual') {
+    s.lastError = 'Some records were skipped. Check the latest run.'
+    delete s.since
+  }
+  recordRun(w, run)
+  return run
+}
+function recordRun(w: State, r: Run) {
+  w.runs = [{ ...r, errors: r.errors.slice(0, 10) }, ...w.runs].slice(0, 40)
+}
+export async function synchronize(w: State, s: Source) {
+  expect(s.provider !== 'manual' && s.enabled && s.expires >= date(), 'This feed is inactive.')
+  expect(approvedConfig(w, s), 'Check this feed’s environment settings and workspace binding.')
+  const at = iso()
+  try {
+    const result = await scan(
+      s,
+      w.cursors[s.id],
+      w.evidence.filter((e) => e.sourceId === s.id && e.externalId).map((e) => e.externalId!),
+    )
+    if (s.lastSuccess && Date.now() - Date.parse(s.lastSuccess) > 2 * day) delete s.since
+    const run = ingest(w, s, result.rows, result.errors, result.deletedIds)
+    if (result.cursor && run.status === 'success') w.cursors[s.id] = result.cursor
+    return run
+  } catch (e) {
+    delete s.since
+    s.lastError = e instanceof SourceError ? e.message : 'Feed unavailable. Check access and retry.'
+    const run: Run = {
+      id: randomUUID(),
+      at,
+      status: 'failed',
+      sourceId: s.id,
+      accepted: 0,
+      updated: 0,
+      deleted: 0,
+      duplicates: 0,
+      errors: [s.lastError],
+    }
+    recordRun(w, run)
+    return run
+  }
+}
+const sentence = z.string().trim().max(1200).default('')
+export const identifier = z.string().min(1).max(128)
+export const name = z.string().trim().min(1).max(70)
+const decisionInput = z.object({
+  findingId: identifier,
+  actionTaken: z.enum(['test', 'interview', 'watch', 'dismiss', 'hold']),
+  owner: z.string().trim().max(70).default(''),
+  due: z.union([z.iso.date(), z.literal('')]).default(''),
+  hypothesis: sentence,
+  test: sentence,
+  metric: sentence,
+  baseline: sentence,
+  guardrail: sentence,
+  notes: sentence,
+})
+export function decide(w: State, raw: unknown, reviewer: string) {
+  ensureBrief(w)
+  const p = decisionInput.parse(raw)
+  const f = w.analysis!.findings.find((f) => f.id === p.findingId)
+  expect(f, 'Finding unavailable.', 404)
+  const freeze = p.actionTaken === 'dismiss' || p.actionTaken === 'hold'
+  if (!freeze) expect(p.owner && p.due, 'Choose an owner and due date.')
+  const d: Decision = {
+    id: randomUUID(),
+    title: f.title,
+    action: p.actionTaken,
+    findingId: f.id,
+    status: freeze ? 'dismissed' : 'planned',
+    owner: p.owner,
+    due: p.due,
+    hypothesis: p.hypothesis || f.hypothesis,
+    test: p.test || f.test,
+    metric: p.metric || f.metric,
+    baseline: p.baseline,
+    guardrail: p.guardrail || f.guardrail,
+    notes: p.notes,
+    createdAt: iso(),
+    evidenceIds: [...new Set([...f.evidenceIds, ...f.counterIds])],
+    reviewer,
+  }
+  w.decisions.unshift(d)
+}
+export function advance(w: State, p: Record<string, unknown>) {
+  const d = w.decisions.find((item) => item.id === p.id)
+  expect(d, 'Decision unavailable.', 404)
+  if (p.action === 'ship') {
+    expect(d.status === 'planned', 'Only a planned test can be started.')
+    d.shippedAt = iso()
+    d.status = 'shipped'
+    return
+  }
+  expect(
+    d.shippedAt && (d.status === 'shipped' || d.status === 'reviewed'),
+    'Start a test before recording results.',
+  )
+  const item = z
+    .object({
+      result: z.string().trim().min(1).max(1200),
+      followUp: sentence,
+      numerator: z.number().int().nonnegative().optional(),
+      denominator: z.number().int().positive().optional(),
+    })
+    .parse(p)
+  expect(
+    item.numerator === undefined
+      ? item.denominator === undefined
+      : item.denominator && item.numerator <= item.denominator,
+    'Provide valid counts for both fields.',
+  )
+  d.reviews ??= []
+  d.reviews.push({ date: iso(), ...item })
+  d.numerator = item.numerator
+  d.denominator = item.denominator
+  d.status = 'reviewed'
+  d.result = item.result
+  d.followUp = item.followUp
+}
+export function markdown(w: State) {
+  ensureBrief(w)
+  expect(w.approved, 'Approve this brief before exporting.')
+  const ok = new Set(w.sources.filter((s) => s.exportAllowed && s.expires >= date()).map((s) => s.id))
+  expect(
+    w.evidence.every((e) => ok.has(e.sourceId)),
+    'At least one source is restricted to in-app use.',
+    403,
+  )
+  const clean = (s: string) =>
+    s
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/[<>]/g, '')
+      .replace(/([\\[\]*_`])/g, '\\$1')
+  const a = w.analysis!
+  const observations = new Map(a.observations.map((o) => [o.theme + '|' + o.evidenceId, o.excerpt]))
+  const records = new Map(w.evidence.map((e) => [e.id, e]))
+  const names = new Map(w.sources.map((s) => [s.id, clean(s.name)]))
+  const shown = a.findings.slice(0, 3)
+  const coverage = w.sources
+    .filter((s) => s.enabled)
+    .map(
+      (s) =>
+        clean(s.name) +
+        (s.lastError ? ' (incomplete)' : !s.complete ? ' (selected records)' : ' (review feed)'),
+    )
+  const out = [
+    '# ' + clean(w.product.name) + ' • Research brief',
+    w.demo
+      ? '**DEMO — fictional evidence. Not consumer research.**'
+      : '**Private report. Respect source agreements.**',
+    clean(w.product.question),
+    'Focus market ' + w.product.country + ' · Decision due ' + w.product.due,
+    'Generated ' + a.generatedAt + ' · ' + a.model + ' · Revision ' + w.revision,
+    'Reviewed by ' + clean(w.approved!.by) + ' on ' + w.approved!.at,
+    clean(a.summary),
+    'Sources in scope — ' + coverage.join(', ') + '. Selected records cannot establish a population rate.',
+    'Showing ' +
+      shown.length +
+      ' of ' +
+      a.findings.length +
+      ' findings with selected evidence. Review all supporting records in the studio before acting.',
+  ]
+  for (const f of shown) {
+    out.push(
+      '## ' + clean(f.title),
+      clean(f.summary),
+      'Next step • ' + f.recommendation + ' · ' + f.confidence + ' confidence',
+      'Hypothesis — ' + clean(f.hypothesis),
+      'Test — ' + clean(f.test),
+      'Measure — ' + clean(f.metric),
+      'Guardrail — ' + clean(f.guardrail),
+    )
+    const alert = f.trends.find((t) => t.alert)
+    if (alert) {
+      const stamp = (days: number) =>
+        new Date(Date.parse(a.generatedAt) - days * day).toISOString().slice(0, 10)
+      out.push(
+        'Review share to investigate • ' +
+          clean(alert.product) +
+          ' · ' +
+          names.get(alert.sourceId) +
+          ' · ' +
+          alert.country +
+          ' · ' +
+          alert.language +
+          '\n\n- ' +
+          stamp(28) +
+          ' to ' +
+          stamp(15) +
+          ' UTC — ' +
+          alert.prior +
+          '/' +
+          alert.totalPrior +
+          '\n- ' +
+          stamp(14) +
+          ' to ' +
+          stamp(1) +
+          ' UTC — ' +
+          alert.recent +
+          '/' +
+          alert.totalRecent +
+          '\n\nThis change alone cannot establish a cause.',
+      )
+    }
+    const support = f.evidenceIds.map((id) => records.get(id)!)
+    const priority = [
+      support.find((e) => e.kind === 'event' && e.country === w.product.country),
+      support.find((e) => e.kind !== 'event' && e.product === w.product.name),
+      support.find((e) => e.product !== w.product.name),
+      ...support,
+    ].filter((e): e is Evidence => !!e)
+    for (const id of [...new Set(priority.map((e) => e.id))].slice(0, 3).concat(f.counterIds.slice(0, 2))) {
+      const e = records.get(id)!
+      const excerpt = observations.get(f.theme + '|' + id)
+      expect(excerpt && e.text.includes(excerpt), 'Rebuild the brief before exporting.', 409)
+      out.push(
+        '- ' +
+          (f.counterIds.includes(id) ? 'Counterpoint' : 'Evidence') +
+          ' · ' +
+          clean(e.product) +
+          ' · ' +
+          names.get(e.sourceId) +
+          ' · ' +
+          e.kind +
+          ' · ' +
+          (e.country || 'Market unknown') +
+          ' · ' +
+          e.date.slice(0, 10) +
+          (e.version ? ' · v' + clean(e.version) : '') +
+          ' · ' +
+          e.id +
+          ' r' +
+          e.revision +
+          (e.kind === 'event' ? ' · ' + e.numerator + '/' + e.denominator : '') +
+          ' — ' +
+          clean(excerpt) +
+          (e.url ? ' <' + e.url + '>' : ''),
+      )
+    }
+  }
+  return out.join('\n\n')
+}

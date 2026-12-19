@@ -1,0 +1,825 @@
+'use client'
+import { useEffect, useState, useMemo, useRef, type FormEvent } from 'react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookOpenCheck,
+  Check,
+  CheckCircle2,
+  ChevronsUpDown,
+  Database,
+  Download,
+  Files,
+  Folders,
+  FlaskConical,
+  Focus,
+  Layers,
+  LoaderCircle,
+  LockKeyhole,
+  LogOut,
+  Menu,
+  Plus,
+  RefreshCw,
+  Settings2,
+  X,
+} from 'lucide-react'
+import type { Snapshot, Act, Evidence, Finding, ControlProps } from '../lib/types'
+import { Control } from '../components/Control'
+import { Portfolio } from '../components/Portfolio'
+import { EvidenceDetails, EvidenceEditor, Inbox, type Filter, type Editor } from '../components/Evidence'
+import { Decisions, DecisionDetail, LogDecision } from '../components/Decisions'
+import { Brief, FindingDialog } from '../components/Brief'
+import { organize } from '../components/analysisView'
+import { Brand, Badge, Chip, ErrorText, Modal, iso, formatCount, formatDate } from '../components/ui'
+
+const nav = {
+  brief: { key: 'Decision brief', icon: Layers },
+  evidence: { key: 'Evidence', icon: Files },
+  decisions: { key: 'Decisions', icon: BookOpenCheck },
+  watchlist: { key: 'Watchlist', icon: Focus },
+  sources: { key: 'Sources', icon: Database },
+  settings: { key: 'Settings', icon: Settings2 },
+}
+type Tab = keyof typeof nav
+const order = Object.keys(nav) as Tab[]
+function currentTab() {
+  const id = location.hash.slice(1) as Tab
+  return order.includes(id) ? id : 'brief'
+}
+const lastWorkspace = 'helion.activeWorkspace'
+function storedWorkspace() {
+  try {
+    return localStorage.getItem(lastWorkspace)
+  } catch {
+    return null
+  }
+}
+function rememberWorkspace(id?: string) {
+  // No key or evidence belongs in web storage.
+  try {
+    if (id) localStorage.setItem(lastWorkspace, id)
+    else localStorage.removeItem(lastWorkspace)
+  } catch {}
+}
+type ActionResult = Awaited<ReturnType<Act>> & { data?: Snapshot; error?: string; local?: boolean }
+async function parse(response: Response) {
+  let body: ActionResult
+  try {
+    body = await response.json()
+  } catch {
+    throw Error(
+      response.status === 413
+        ? 'The upload is too large. Split the CSV and retry.'
+        : 'Could not read the studio response. Please retry.',
+    )
+  }
+  return body
+}
+const successes: Record<string, string> = {
+  create: 'Workspace created',
+  note: 'Evidence added',
+  edit: 'Evidence updated',
+  delete: 'Record removed',
+  analyze: 'Analysis complete',
+  decide: 'Decision saved',
+  ship: 'Marked as shipped',
+  outcome: 'Outcome recorded',
+  approve: 'Brief approved',
+}
+
+export default function Page() {
+  const [data, setData] = useState<Snapshot>()
+  const [loading, setLoading] = useState(true)
+  const [problem, setProblem] = useState('')
+  const [local, setLocal] = useState(false)
+  const [pending, setPending] = useState('')
+  const lock = useRef(false)
+  const [notice, setNotice] = useState('')
+  const [tab, setTab] = useState<Tab>('brief')
+  useEffect(() => {
+    const controller = new AbortController()
+    const handle = () => {
+      setTab(currentTab())
+      window.scrollTo({ top: 0 })
+    }
+    handle()
+    window.addEventListener('hashchange', handle)
+    ;(async () => {
+      try {
+        const active = storedWorkspace()
+        const load = (id?: string | null) =>
+          fetch('/api/studio' + (id ? '?workspace=' + encodeURIComponent(id) : ''), {
+            cache: 'no-store',
+            signal: controller.signal,
+          })
+        let response = await load(active)
+        if (active && [403, 404].includes(response.status)) {
+          rememberWorkspace()
+          response = await load()
+        }
+        const r = await parse(response)
+        if (response.status === 401) {
+          rememberWorkspace()
+          setLocal(!!r.local)
+          return
+        }
+        if (!response.ok || (!r.data && !('workspace' in r)))
+          throw Error(r.error || 'Could not open the workspace.')
+        const snapshot = r.data ?? (r as unknown as Snapshot)
+        setData(snapshot)
+        setLocal(snapshot.user.local)
+      } catch (e) {
+        if (!controller.signal.aborted) setProblem((e as Error).message)
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    })()
+    const sessionChanged = (e: StorageEvent) => {
+      if (e.key === 'helion.sessionChanged') location.reload()
+    }
+    window.addEventListener('storage', sessionChanged)
+    return () => {
+      window.removeEventListener('hashchange', handle)
+      window.removeEventListener('storage', sessionChanged)
+      controller.abort()
+    }
+  }, [])
+  useEffect(() => {
+    if (notice) {
+      const timer = setTimeout(() => setNotice(''), 4600)
+      return () => clearTimeout(timer)
+    }
+  }, [notice])
+  function go(next: Tab) {
+    if (location.hash !== '#' + next) history.pushState(null, '', '#' + next)
+    setTab(next)
+    window.scrollTo({ top: 0 })
+  }
+  const act: Act = async (action, params = {}) => {
+    if (lock.current) throw Error('Wait for the current request to finish.')
+    lock.current = true
+    setPending(action)
+    setNotice('')
+    try {
+      const response = await fetch('/api/studio', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          workspace: data?.workspace.id,
+          revision: data?.workspace.revision,
+          ...params,
+        }),
+      })
+      if (response.status === 409) {
+        // Never replay an edit against a changed record.
+        location.reload()
+        throw Error('The workspace changed. Refreshing to show the latest revision.')
+      }
+      const r = await parse(response)
+      if (response.status === 401) {
+        rememberWorkspace()
+        setData(undefined)
+        setLocal(!!r.local)
+      }
+      if ([403, 404].includes(response.status) && action === 'select') {
+        rememberWorkspace()
+        location.reload()
+      }
+      if (!response.ok) throw Error(r.error || 'The operation failed. Please retry.')
+      if (action === 'logout') {
+        setData(undefined)
+        rememberWorkspace()
+      }
+      if (r.data) {
+        setData(r.data)
+        if (['create', 'select', 'login', 'local'].includes(action)) rememberWorkspace(r.data.workspace.id)
+        if (r.data.user.local) setLocal(true)
+      }
+      if (['logout', 'login', 'local'].includes(action))
+        try {
+          localStorage.setItem('helion.sessionChanged', String(Date.now()))
+        } catch {}
+      if (['create', 'select', 'login', 'local', 'logout'].includes(action)) go('brief')
+      if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
+      else if (r.message || successes[action]) setNotice(r.message || successes[action])
+      return r
+    } catch (e) {
+      throw e instanceof TypeError ? Error('Could not reach the studio. Check the connection and retry.') : e
+    } finally {
+      lock.current = false
+      setPending('')
+    }
+  }
+  if (loading || problem)
+    return (
+      <main className="gate">
+        <Brand />
+        {problem ? (
+          <>
+            <ErrorText message={problem} />
+            <button className="btn" onClick={() => location.reload()}>
+              Retry
+            </button>
+          </>
+        ) : (
+          <span className="row muted" role="status">
+            <LoaderCircle size={15} className="spin" /> Opening research workspace…
+          </span>
+        )}
+      </main>
+    )
+  if (!data) return <Login local={local} act={act} busy={!!pending} />
+  return (
+    <>
+      <Studio
+        key={data.workspace.id}
+        data={data}
+        tab={tab}
+        go={go}
+        act={act}
+        busy={!!pending}
+        pending={pending}
+      />
+      {notice && (
+        <div role="status" className="toast">
+          <CheckCircle2 size={16} />
+          {notice}
+          <button aria-label="Dismiss message" onClick={() => setNotice('')}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }) {
+  const [error, setError] = useState('')
+  const login = (key?: string) => {
+    setError('')
+    act(key === undefined ? 'local' : 'login', key === undefined ? {} : { key }).catch((e) =>
+      setError(e.message),
+    )
+  }
+  return (
+    <main className="gate">
+      <Brand />
+      <section className="panel auth">
+        <LockKeyhole size={23} />
+        <h1>Studio sign in</h1>
+        <p className="muted">Use the access key issued by your workspace owner.</p>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            login(String(new FormData(e.currentTarget).get('key')).trim())
+          }}
+        >
+          <label className="field">
+            Access key
+            <input type="password" name="key" required autoComplete="current-password" />
+          </label>
+          <ErrorText message={error} />
+          <button disabled={busy} className="btn primary">
+            Sign in <ArrowRight size={16} />
+          </button>
+          {local && (
+            <button type="button" className="btn" disabled={busy} onClick={() => login()}>
+              Open local studio
+            </button>
+          )}
+        </form>
+      </section>
+    </main>
+  )
+}
+
+function Studio({
+  data,
+  act,
+  busy,
+  tab,
+  go,
+  pending,
+}: Omit<ControlProps, 'tab'> & { tab: Tab; go: (tab: Tab) => void; pending: string }) {
+  const w = data.workspace,
+    p = w.product
+  const index = useMemo(() => organize(w), [w])
+  const [panel, setPanel] = useState<'menu' | 'switch' | 'portfolio' | 'create' | 'approve' | 'logout'>()
+  const [editor, setEditor] = useState<Editor>()
+  const [finding, setFinding] = useState<Finding>()
+  const [logging, setLogging] = useState(false)
+  const [viewId, setViewId] = useState('')
+  const entry = index.rows.get(viewId)
+  const [decisionId, setDecisionId] = useState('')
+  const decision = w.decisions.find((d) => d.id === decisionId)
+  const [filter, setFilter] = useState<Filter>({})
+  const [error, setError] = useState('')
+  const [dialogError, setDialogError] = useState('')
+  const [rerun, setRerun] = useState(false)
+  const openView = (item: Evidence) => setViewId(item.id)
+  const openEditor = (next: Editor) => {
+    setViewId('')
+    setEditor(next)
+  }
+  const add = () => openEditor({ mode: 'new' })
+  const openFinding = (f: Finding) => {
+    setLogging(false)
+    setFinding(f)
+  }
+  const reviewer = data.user.role !== 'analyst',
+    analyst = data.user.role !== 'reviewer',
+    owner = data.user.role === 'owner'
+  const close = () => {
+    setPanel(undefined)
+    setDialogError('')
+  }
+  const navigate = (next: Tab) => {
+    close()
+    setError('')
+    setFilter({})
+    go(next)
+    requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }))
+  }
+  const closeFinding = () => {
+    setFinding(undefined)
+    setLogging(false)
+  }
+  const shared = { data, act, busy, index }
+  const stale = w.sources.filter(
+    (s) =>
+      s.enabled &&
+      s.provider !== 'manual' &&
+      (s.lastError || !s.lastSuccess || Date.now() - Date.parse(s.lastSuccess) > 2 * 86400000),
+  )
+  useEffect(() => {
+    setEditor(undefined)
+    setFinding(undefined)
+    setDecisionId('')
+    setViewId('')
+    setPanel(undefined)
+    setError('')
+  }, [tab])
+  const simple = (name: string) => {
+    setError('')
+    act(name).catch((e) => setError(e.message))
+  }
+  const confirm = async (name: string, payload?: Record<string, unknown>) => {
+    setDialogError('')
+    try {
+      await act(name, payload)
+      close()
+    } catch (e) {
+      setDialogError((e as Error).message)
+    }
+  }
+  const exportBrief = async () => {
+    setError('')
+    try {
+      const { markdown } = await act('export')
+      if (!markdown) throw Error('The export was empty. Regenerate the brief and try again.')
+      const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = p.name.replace(/[^a-z0-9-]+/gi, '-') + '-brief-' + iso() + '.md'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 7500)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const create = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    confirm('create', {
+      name: form.get('name'),
+      country: String(form.get('country')).trim().toUpperCase(),
+      question: form.get('question'),
+    })
+  }
+  const subtitle = {
+    brief: p.question,
+    evidence: 'Inspect original feedback and the observations behind each finding.',
+    decisions: 'Track what you chose, what shipped and what happened next.',
+    watchlist: 'Define the product decision and the alternatives you’re comparing.',
+    sources: 'Manage authorized data, coverage and collection history.',
+    settings: 'Manage access to this research workspace.',
+  }[tab]
+  function navItem(key: Tab) {
+    const item = nav[key],
+      Icon = item.icon
+    return (
+      <button
+        className="nav-item"
+        key={key}
+        aria-label={item.key}
+        aria-current={tab === key ? 'page' : undefined}
+        onClick={() => navigate(key)}
+      >
+        <Icon size={17} />
+        {item.key}
+        {key === 'evidence' && <span className="nav-count">{w.evidence.length}</span>}
+        {key === 'decisions' && !!w.decisions.length && (
+          <span className="nav-count">{w.decisions.length}</span>
+        )}
+        {key === 'sources' && !!stale.length && (
+          <AlertTriangle aria-label="Coverage issue" size={14} className="warn-icon" />
+        )}
+      </button>
+    )
+  }
+  function sidebar() {
+    return (
+      <>
+        <button
+          className="workspace-switch"
+          aria-haspopup="dialog"
+          onClick={() => setPanel('switch')}
+          disabled={busy}
+          aria-label={'Switch workspace, ' + p.name}
+        >
+          <Badge name={p.name} company />
+          <span className="workspace-label">
+            <b>{p.name}</b>
+            <small>{w.demo ? 'Sample data' : 'Private workspace'}</small>
+          </span>
+          <ChevronsUpDown size={15} />
+        </button>
+        <nav className="nav-list" aria-label="Studio">
+          <div className="eyebrow">Research</div>
+          {order.slice(0, 3).map(navItem)}
+          <div className="eyebrow">Workspace</div>
+          {order.slice(3).map(navItem)}
+          {owner && (
+            <button
+              className="nav-item"
+              disabled={busy}
+              aria-haspopup="dialog"
+              onClick={() => setPanel('portfolio')}
+            >
+              <Folders size={17} /> Studio portfolio
+            </button>
+          )}
+        </nav>
+        <div className="rail-footer">
+          {w.demo && (
+            <div className="sample-block">
+              <span className="row">
+                <FlaskConical size={14} /> Sample workspace
+              </span>
+              <p>Fictional feedback for testing the studio.</p>
+              {owner && (
+                <button className="text-action" onClick={() => setPanel('create')}>
+                  <Plus size={14} /> New workspace
+                </button>
+              )}
+            </div>
+          )}
+          <div className="profile">
+            <Badge name={data.user.name} />
+            <span>
+              <b>{data.user.name}</b>
+              <small>{data.user.local ? 'Local access' : data.user.role}</small>
+            </span>
+            <button
+              className="btn icon quiet"
+              title="Sign out"
+              aria-label="Sign out"
+              onClick={() => setPanel('logout')}
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
+      </>
+    )
+  }
+  return (
+    <div className="studio">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
+      >
+        Skip to content
+      </a>
+      <aside className="rail">
+        <Brand />
+        {sidebar()}
+      </aside>
+      <div className="mobile-nav">
+        <button
+          className="btn icon"
+          aria-label="Open navigation"
+          aria-expanded={panel === 'menu'}
+          aria-haspopup="dialog"
+          onClick={() => setPanel('menu')}
+        >
+          <Menu size={18} />
+        </button>
+        <Brand />
+        <button
+          className="mobile-switch"
+          aria-label={'Switch workspace, ' + p.name}
+          aria-haspopup="dialog"
+          onClick={() => setPanel('switch')}
+        >
+          <span>
+            {p.name}
+            {w.demo ? ' · Sample' : ''}
+          </span>{' '}
+          <ChevronsUpDown size={14} />
+        </button>
+      </div>
+      <main id="main-content" tabIndex={-1} className="main">
+        <div className="content">
+          <header className="content-header">
+            <div className="heading">
+              <div className="row">
+                <h1>{nav[tab].key}</h1>
+                {tab === 'brief' && !!w.analysis && (
+                  <Chip
+                    tone={w.approved ? 'positive' : 'neutral'}
+                    label={w.approved ? 'Approved' : 'Draft'}
+                  />
+                )}
+              </div>
+              <p>{subtitle}</p>
+            </div>
+            {tab === 'brief' && !!w.evidence.length && (
+              <div className="row toolbar">
+                {analyst && (
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => (w.approved ? setRerun(true) : simple('analyze'))}
+                  >
+                    <RefreshCw className={pending === 'analyze' ? 'spin' : ''} size={15} />
+                    {pending === 'analyze' ? 'Analyzing…' : 'Run analysis'}
+                  </button>
+                )}
+                {reviewer &&
+                  !!w.analysis?.findings.length &&
+                  (w.approved ? (
+                    <button disabled={busy} className="btn primary" onClick={exportBrief}>
+                      <Download size={15} />
+                      Export brief
+                    </button>
+                  ) : (
+                    <button className="btn primary" disabled={busy} onClick={() => setPanel('approve')}>
+                      <Check size={15} />
+                      Approve brief
+                    </button>
+                  ))}
+              </div>
+            )}
+            {tab === 'evidence' && analyst && w.evidence.length > 0 && (
+              <button className="btn primary" onClick={add}>
+                <Plus size={16} />
+                Add evidence
+              </button>
+            )}
+          </header>
+          <ErrorText message={error} />
+          {w.analysisError && tab !== 'brief' && <ErrorText message={w.analysisError} />}
+          {tab === 'brief' && !!stale.length && (
+            <div className="warning">
+              <AlertTriangle size={16} />
+              <span>
+                {formatCount(stale.length, 'source')} with missing or stale coverage. Interpret changes
+                cautiously.
+              </span>
+              <button className="text-action" onClick={() => navigate('sources')}>
+                Review sources
+              </button>
+            </div>
+          )}
+          {tab === 'brief' && w.approved && (
+            <div className="approved">
+              <CheckCircle2 size={15} /> Approved by {w.approved.by} · {formatDate(w.approved.at, true, true)}
+            </div>
+          )}
+          {tab === 'brief' && (
+            <Brief
+              data={data}
+              index={index}
+              view={openView}
+              openInbox={(product) => {
+                navigate('evidence')
+                setFilter({ product })
+              }}
+              add={add}
+              openFinding={openFinding}
+              openWatch={() => navigate('watchlist')}
+            />
+          )}
+          {tab === 'evidence' && (
+            <Inbox
+              data={data}
+              index={index}
+              filter={filter}
+              setFilter={setFilter}
+              view={openView}
+              add={add}
+            />
+          )}
+          {tab === 'decisions' && (
+            <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('brief')} />
+          )}
+          {(tab === 'watchlist' || tab === 'sources' || tab === 'settings') && (
+            <Control key={tab} tab={tab} data={data} act={act} busy={busy} />
+          )}
+        </div>
+      </main>
+      {panel === 'menu' && (
+        <Modal title="Navigation" close={close}>
+          <div className="mobile-menu">{sidebar()}</div>
+        </Modal>
+      )}
+      {owner && panel === 'portfolio' && (
+        <Portfolio
+          data={data}
+          close={close}
+          busy={busy}
+          error={dialogError}
+          select={(id) => confirm('select', { id })}
+        />
+      )}
+      {panel === 'switch' && (
+        <Modal title="Switch workspace" close={close} busy={busy}>
+          <div className="stack">
+            <div>
+              {data.workspaces.map((ws) => (
+                <button
+                  disabled={busy}
+                  key={ws.id}
+                  className="switch-row"
+                  onClick={() => (ws.id === w.id ? close() : confirm('select', { id: ws.id }))}
+                >
+                  <Badge name={ws.name} />
+                  <span>{ws.name}</span>
+                  {ws.demo && <Chip label="Sample" />}
+                  {ws.id === w.id && <Check size={16} />}
+                </button>
+              ))}
+            </div>
+            <ErrorText message={dialogError} />
+            {owner && (
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setDialogError('')
+                  setPanel('create')
+                }}
+              >
+                <Plus size={16} />
+                New workspace
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+      {panel === 'create' && (
+        <Modal title="New workspace" close={close} busy={busy}>
+          <form onSubmit={create}>
+            <fieldset disabled={busy} className="stack">
+              <p className="muted">Start a private research project with an empty evidence library.</p>
+              <label className="field">
+                Product name
+                <input required name="name" maxLength={70} data-first />
+              </label>
+              <label className="field">
+                Country code
+                <input required name="country" maxLength={2} pattern="[a-zA-Z]{2}" defaultValue="US" />
+              </label>
+              <label className="field">
+                Decision question
+                <textarea
+                  required
+                  name="question"
+                  maxLength={300}
+                  rows={3}
+                  placeholder="Which problem should we solve next?"
+                />
+              </label>
+              <ErrorText message={dialogError} />
+              <div className="form-actions">
+                <button type="button" className="btn" onClick={close}>
+                  Cancel
+                </button>
+                <button className="btn primary">Create workspace</button>
+              </div>
+            </fieldset>
+          </form>
+        </Modal>
+      )}
+      {panel === 'approve' && (
+        <Modal title="Approve this brief?" overline={p.name} close={close} busy={busy}>
+          <div className="stack">
+            <p>
+              This records your review of {formatCount(w.analysis?.findings.length ?? 0, 'finding')} and the
+              current evidence. Verify citations and counterpoints first. New evidence requires another
+              review.
+            </p>
+            <p className="muted">
+              {w.demo
+                ? 'Exports are marked as fictional samples.'
+                : 'Export requires permission from every source in the brief.'}
+            </p>
+            <ErrorText message={dialogError} />
+            <div className="form-actions">
+              <button className="btn" onClick={close} disabled={busy}>
+                Cancel
+              </button>
+              <button className="btn primary" disabled={busy} onClick={() => confirm('approve')}>
+                Confirm approval
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {panel === 'logout' && (
+        <Modal title="Sign out of the studio?" close={close} busy={busy}>
+          <ErrorText message={dialogError} />
+          <div className="form-actions">
+            <button className="btn" onClick={close} disabled={busy}>
+              Cancel
+            </button>
+            <button className="btn primary" disabled={busy} onClick={() => confirm('logout')}>
+              Sign out
+            </button>
+          </div>
+        </Modal>
+      )}
+      {rerun && (
+        <Modal title="Replace the approved brief?" close={() => setRerun(false)}>
+          <div className="stack">
+            <p>A new analysis returns this brief to draft. Logged decisions stay in the decision log.</p>
+            <div className="form-actions">
+              <button className="btn" onClick={() => setRerun(false)}>
+                Cancel
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setRerun(false)
+                  simple('analyze')
+                }}
+              >
+                Run analysis
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {decision && (
+        <DecisionDetail {...shared} decision={decision} close={() => setDecisionId('')} view={openView} />
+      )}
+      {finding && !logging && (
+        <FindingDialog
+          data={data}
+          index={index}
+          finding={finding}
+          close={closeFinding}
+          view={openView}
+          decide={() => setLogging(true)}
+        />
+      )}
+      {finding && logging && (
+        <LogDecision
+          {...shared}
+          finding={finding}
+          close={() => setLogging(false)}
+          saved={() => {
+            closeFinding()
+            navigate('decisions')
+          }}
+        />
+      )}
+      {entry && (
+        <Modal title="Evidence detail" overline={w.demo ? 'Sample data' : p.name} close={() => setViewId('')}>
+          <EvidenceDetails data={data} index={index} entry={entry} openEditor={openEditor} />
+        </Modal>
+      )}
+      {editor && (
+        <EvidenceEditor
+          {...shared}
+          editor={editor}
+          close={() => {
+            setEditor(undefined)
+            if (editor.mode !== 'new') {
+              closeFinding()
+              setDecisionId('')
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}

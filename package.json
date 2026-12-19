@@ -1,0 +1,50 @@
+{
+  "name": "helion-intel",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "HELION_LOCAL=1 next dev --webpack -H 127.0.0.1 -p 3047",
+    "build": "npm run weights && next build --webpack",
+    "start": "HELION_LOCAL=1 next start -H 127.0.0.1 -p 3047",
+    "weights": "node scripts/weights.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "e2e": "playwright test",
+    "evaluate": "tsx scripts/evaluate.ts",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "verify": "npm run weights && npm run typecheck && npm test && npm run evaluate && npm run build && npm run check:bundle && npm run check:session && npm run e2e",
+    "predev": "npm run weights",
+    "check:session": "node scripts/check-session.mjs",
+    "check:capacity": "tsx scripts/check-capacity.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@huggingface/tokenizers": "0.2.0",
+    "@vercel/blob": "3.0.0",
+    "csv-parse": "7.0.3",
+    "inngest": "4.28.1",
+    "jose": "6.3.1",
+    "lucide-react": "1.94.0",
+    "next": "16.4.6",
+    "onnxruntime-web": "1.22.0",
+    "postgres": "4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.3",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}

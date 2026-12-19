@@ -1,0 +1,534 @@
+import { useMemo, useState } from 'react'
+import {
+  ArrowRight,
+  ChevronRight,
+  CircleHelp,
+  FileSearch,
+  BookOpen,
+  Activity,
+  Scale,
+  Sparkles,
+  Plus,
+} from 'lucide-react'
+import type { Evidence, Finding, Snapshot } from '../lib/types'
+import { type Index, chartTones } from './analysisView'
+import { Badge, Empty, Chip, Modal, actions, formatCount, formatDate, toneLabels, iso } from './ui'
+import { EvidenceList } from './Evidence'
+
+type BriefProps = {
+  data: Snapshot
+  index: Index
+  openFinding: (f: Finding) => void
+  view: (e: Evidence) => void
+  add: () => void
+  openInbox: (product?: string) => void
+  openWatch: () => void
+}
+type Mood = (typeof chartTones)[number]
+const toneNames = { ...toneLabels, unclassified: 'Unclassified' }
+const ms = 86400000
+function dateLabel(date: number) {
+  return new Date(date).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+function ActivityChart({
+  index,
+  rows,
+  view,
+}: {
+  index: Index
+  rows: Evidence[]
+  view: (e: Evidence) => void
+}) {
+  const [interval, setIntervalDays] = useState(28)
+  const [focus, setFocus] = useState<number>()
+  const [detail, setDetail] = useState<number>()
+  const [filter, setFilter] = useState<Mood>()
+  const today = iso()
+  const { series, counts } = useMemo(() => {
+    const until = Date.parse(today) + ms,
+      start = until - interval * ms
+    const items = rows.filter((e) => {
+      const t = Date.parse(e.date)
+      return t >= start && t < until
+    })
+    const filtered = filter ? items.filter((e) => (index.tone(e.id) ?? 'unclassified') === filter) : items
+    const width = interval === 90 ? 6 : interval / 14
+    const series = Array.from({ length: interval / width }, (_, i) => {
+      const a = start + i * width * ms,
+        b = a + width * ms
+      const entries = filtered.filter((e) => Date.parse(e.date) >= a && Date.parse(e.date) < b)
+      const label = dateLabel(a) + (width === 1 ? '' : ' – ' + dateLabel(b - ms))
+      return { a, b, entries, label, values: index.tally(entries) }
+    })
+    return { series, counts: index.tally(items) }
+  }, [rows, index, interval, filter, today])
+  const max = Math.max(2, ...series.map((b) => b.entries.length))
+  const step = Math.ceil(max / 3),
+    top = step * 3
+  const active = typeof focus === 'number' ? series[focus] : undefined
+  const current = typeof detail === 'number' ? series[detail] : undefined
+  const tones = chartTones.filter((t) => counts[t] > 0 || filter === t)
+  const total = series.reduce((n, b) => n + b.entries.length, 0)
+  const visible = active?.values ?? counts
+  return (
+    <section className="chart" aria-label="Evidence volume over time">
+      <div className="section-row chart-head">
+        <div>
+          <h2>Evidence volume</h2>
+          <p aria-live="polite">
+            {active ? active.label + ' · ' : ''}
+            {formatCount(active?.entries.length ?? total, 'record')}
+            {!active && (
+              <>
+                {' '}
+                · {interval === 90 ? '6' : interval === 28 ? '2' : '1'} day{interval === 14 ? '' : 's'} per
+                bar
+              </>
+            )}
+          </p>
+        </div>
+        <select
+          className="compact"
+          aria-label="Chart period"
+          value={interval}
+          onChange={(e) => {
+            setIntervalDays(Number(e.target.value))
+            setFocus(undefined)
+            setFilter(undefined)
+          }}
+        >
+          {[14, 28, 90].map((n) => (
+            <option value={n} key={n}>
+              {n} days
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="plot" onMouseLeave={() => setFocus(undefined)}>
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className={'gridline' + (i === 0 ? ' bottom' : '')}
+            style={{ bottom: (i * 100) / 3 + '%' }}
+          >
+            <span>{step * i}</span>
+          </div>
+        ))}
+        {series.map(({ label, entries, values }, i) => {
+          const description = tones
+            .filter((t) => values[t])
+            .map((t) => values[t] + ' ' + toneNames[t])
+            .join(', ')
+          return (
+            <button
+              disabled={!entries.length}
+              key={i}
+              className={'period' + (active && i !== focus ? ' dim' : '')}
+              aria-label={label + ' · ' + description}
+              onMouseEnter={() => setFocus(i)}
+              onFocus={() => setFocus(i)}
+              onBlur={() => setFocus(undefined)}
+              onClick={() => setDetail(i)}
+            >
+              {chartTones.map((t) =>
+                values[t] ? (
+                  <span
+                    key={t}
+                    className={'bar fill-' + t}
+                    style={{ height: (100 * values[t]) / top + '%' }}
+                  />
+                ) : null,
+              )}
+            </button>
+          )
+        })}
+        {!total && <div className="no-period">No records for this period</div>}
+      </div>
+      <div className="chart-labels">
+        {[0, 0.33, 0.66, 1].map((p, i) => (
+          <span key={i}>
+            {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
+          </span>
+        ))}
+      </div>
+      <div className="legend">
+        {tones.map((t) => (
+          <button
+            key={t}
+            aria-label={'Filter chart by ' + toneNames[t]}
+            aria-pressed={filter === t}
+            className={filter && filter !== t ? 'dim' : ''}
+            onClick={() => setFilter(filter === t ? undefined : t)}
+          >
+            <i className={'fill-' + t} />
+            {toneNames[t]} <b>{visible[t]}</b>
+          </button>
+        ))}
+      </div>
+      {current && (
+        <Modal
+          title={current.label}
+          overline={formatCount(current.entries.length, 'record')}
+          close={() => setDetail(undefined)}
+        >
+          <EvidenceList entries={current.entries} index={index} view={view} />
+        </Modal>
+      )}
+    </section>
+  )
+}
+
+const rankLabel = {
+  test: 'Suggested test',
+  interview: 'Questions to explore',
+  watch: 'What to watch',
+  hold: 'Missing evidence',
+}
+export function Brief({ data, index, view, add, openInbox, openWatch, openFinding }: BriefProps) {
+  const w = data.workspace,
+    a = w.analysis,
+    top = a?.findings[0]
+  const [sort, setSort] = useState('priority')
+  const list = [...(a?.findings ?? [])]
+  const all = (f: Finding) => index.getRows([...f.evidenceIds, ...f.counterIds])
+  if (sort === 'evidence') list.sort((l, r) => all(r).length - all(l).length)
+  if (sort === 'confidence') {
+    const levels = { high: 0, medium: 1, low: 2 }
+    list.sort((l, r) => levels[l.confidence] - levels[r.confidence])
+  }
+  const [method, setMethod] = useState(false)
+  const products = [...new Set([w.product.name, ...w.product.competitors.map((c) => c.name)])]
+  const contra = top?.counterIds.map((id) => index.rows.get(id)).find(Boolean)
+  const largest = Math.max(1, ...list.map((f) => all(f).length))
+  if (!w.evidence.length)
+    return (
+      <section className="panel">
+        <Empty title="Start your first brief" icon={<FileSearch />} body={w.product.question}>
+          {data.user.role !== 'reviewer' && (
+            <button className="btn primary" onClick={add}>
+              <Plus size={16} /> Add evidence
+            </button>
+          )}
+          <button className="text-action" onClick={openWatch}>
+            View watchlist <ArrowRight size={15} />
+          </button>
+        </Empty>
+      </section>
+    )
+  if (!a)
+    return (
+      <section className="panel">
+        <Empty
+          icon={<Activity />}
+          title="No current brief"
+          body={w.analysisError || 'Run analysis to group the evidence and prepare a decision.'}
+        >
+          <button className="btn" onClick={() => openInbox()}>
+            View evidence
+          </button>
+        </Empty>
+      </section>
+    )
+  return (
+    <div className="brief-stack">
+      <div className="highlights">
+        <article className="lead-insight">
+          <div className="row priority">
+            <Sparkles size={15} />
+            {top ? 'Top priority' : 'Review needed'}
+            {top && <span> / </span>}
+            {top?.theme}
+          </div>
+          <h2>{top?.title ?? 'Gather more evidence'}</h2>
+          <p>{top?.test ?? a.summary}</p>
+          {top && contra ? (
+            <button className="counter-quote" onClick={() => view(contra)}>
+              <Scale size={15} aria-hidden />
+              <span>
+                <b>Counterpoint</b> “{contra.text}”
+              </span>
+              <ChevronRight size={14} />
+            </button>
+          ) : top ? (
+            <p className="no-counter">No counterevidence identified yet.</p>
+          ) : null}
+          <div className="lead-actions">
+            {top ? (
+              <>
+                <button className="btn primary" onClick={() => openFinding(top)}>
+                  Review finding <ArrowRight size={15} />
+                </button>
+                <span>
+                  {formatCount(all(top).length, 'record')} · {top.confidence} confidence
+                </span>
+              </>
+            ) : (
+              <button className="btn" onClick={() => openInbox()}>
+                View evidence
+              </button>
+            )}
+          </div>
+        </article>
+        <ActivityChart
+          index={index}
+          rows={w.evidence.filter((e) => w.sources.some((s) => s.id === e.sourceId && s.enabled))}
+          view={view}
+        />
+      </div>
+      {!!list.length && (
+        <section className="panel findings">
+          <div className="section-row panel-top">
+            <div className="row">
+              <h2>Ranked findings</h2>
+              <span className="count">{list.length}</span>
+              <button
+                className="inline-help"
+                aria-label="How findings are ranked"
+                onClick={() => setMethod(true)}
+              >
+                <CircleHelp size={15} />
+              </button>
+            </div>
+            <select
+              aria-label="Sort findings"
+              className="compact"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="priority">Priority</option>
+              <option value="evidence">Most evidence</option>
+              <option value="confidence">Confidence</option>
+            </select>
+          </div>
+          <div className="f-row f-head" aria-hidden>
+            <span>#</span>
+            <span>Theme</span>
+            <span>Evidence</span>
+            <span>Confidence</span>
+            <span>Next step</span>
+          </div>
+          {list.map((f) => {
+            const rows = all(f),
+              counts = index.tally(rows)
+            const reviewed = w.decisions.some((d) => d.findingId === f.id && d.status !== 'invalidated')
+            const summary = chartTones
+              .filter((t) => counts[t])
+              .map((t) => counts[t] + ' ' + toneNames[t].toLowerCase())
+              .join(', ')
+            const alert = f.trends.some((t) => t.alert)
+            return (
+              <button key={f.id} className="f-row f-line" onClick={() => openFinding(f)}>
+                <span className="rank">{String(a.findings.indexOf(f) + 1).padStart(2, '0')}</span>
+                <span className="f-topic">
+                  <b>{f.theme}</b>
+                  {reviewed && <span className="logged">Logged</span>}
+                  {alert && <span className="alert-label">Trend</span>}
+                  <small>{f.title}</small>
+                </span>
+                <span className="f-evidence" title={summary}>
+                  <span className="f-track" aria-label={summary}>
+                    {chartTones.map((t) =>
+                      counts[t] > 0 ? (
+                        <i
+                          key={t}
+                          className={'fill-' + t}
+                          style={{ width: (100 * counts[t]) / largest + '%' }}
+                        />
+                      ) : null,
+                    )}
+                  </span>
+                  <span>
+                    {rows.length}
+                    <span className="f-unit"> records</span>
+                  </span>
+                </span>
+                <span className="certainty">
+                  <span className={'confidence level-' + f.confidence} aria-hidden>
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {f.confidence}
+                </span>
+                <Chip label={actions[f.recommendation]} tone={f.recommendation} />
+                <ChevronRight size={16} className="end-arrow" />
+              </button>
+            )
+          })}
+        </section>
+      )}
+      <section className="panel coverage">
+        <div className="section-row panel-top">
+          <h2>Product coverage</h2>
+          <button className="text-action" onClick={openWatch}>
+            Watchlist <ArrowRight size={14} />
+          </button>
+        </div>
+        <div className="coverage-grid">
+          {products.map((p, i) => {
+            const n = w.evidence.filter((e) => e.product === p).length
+            return (
+              <button key={p} onClick={() => openInbox(p)}>
+                <Badge name={p} company={i === 0} />
+                <span>
+                  <b>{p}</b>
+                  <small>{formatCount(n, 'record')}</small>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+      <div className="brief-footer">
+        <span>Analyzed locally · {a.model}</span>
+        <button className="text-action" onClick={() => setMethod(true)}>
+          Review method <CircleHelp size={14} />
+        </button>
+      </div>
+      {method && (
+        <Modal title="How to read this brief" overline={w.product.name} close={() => setMethod(false)}>
+          <div className="stack">
+            <p>{a.summary}</p>
+            <dl className="pairs">
+              <div>
+                <dt>Question</dt>
+                <dd>{w.product.question}</dd>
+              </div>
+              <div>
+                <dt>Alternatives</dt>
+                <dd>{w.product.options || 'No alternatives recorded'}</dd>
+              </div>
+              <div>
+                <dt>Market</dt>
+                <dd>
+                  {w.product.country}
+                  {w.product.due && ' · Decision due ' + formatDate(w.product.due)}
+                </dd>
+              </div>
+              <div>
+                <dt>Model</dt>
+                <dd>{a.model}</dd>
+              </div>
+              <div>
+                <dt>Analysis time</dt>
+                <dd>{formatDate(a.generatedAt, true, true)}</dd>
+              </div>
+            </dl>
+            <p>
+              Priority reflects the available evidence for a potential product decision. Confidence applies to
+              the evidence, not the probability that a proposed change will succeed. Check both sides before
+              acting.
+            </p>
+            <p>
+              A record can appear under multiple themes. Each row counts distinct supporting and opposing
+              records. Bar colors show sentiment. The chart counts each record once by its UTC date, including
+              today’s partial data.
+            </p>
+            <p>
+              Reviewers describe their own experiences. Reported actions cannot establish retention or the
+              effect of a change. Compare actual product events before drawing conclusions.
+            </p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+export function FindingDialog({
+  data,
+  index,
+  view,
+  finding: f,
+  decide,
+  close,
+}: {
+  data: Snapshot
+  index: Index
+  view: (e: Evidence) => void
+  finding: Finding
+  decide: () => void
+  close: () => void
+}) {
+  const [tab, setTab] = useState<'support' | 'counter' | 'trend'>('support')
+  const support = index.getRows(f.evidenceIds),
+    counter = index.getRows(f.counterIds)
+  const list = tab === 'counter' ? counter : support
+  return (
+    <Modal title={f.title} overline={f.theme + ' · ' + f.confidence + ' confidence'} close={close} wide>
+      <div className="stack">
+        <p>{f.summary}</p>
+        <dl className="pairs">
+          <div>
+            <dt>Hypothesis</dt>
+            <dd>{f.hypothesis}</dd>
+          </div>
+          <div>
+            <dt>{rankLabel[f.recommendation]}</dt>
+            <dd>{f.test}</dd>
+          </div>
+          <div>
+            <dt>Success metric</dt>
+            <dd>{f.metric}</dd>
+          </div>
+          <div>
+            <dt>Guardrail</dt>
+            <dd>{f.guardrail}</dd>
+          </div>
+        </dl>
+        {data.user.role !== 'analyst' && (
+          <div>
+            <button className="btn primary" onClick={decide}>
+              <BookOpen size={15} /> Log decision
+            </button>
+          </div>
+        )}
+        <div className="segmented">
+          <button aria-pressed={tab === 'support'} onClick={() => setTab('support')}>
+            Evidence ({support.length})
+          </button>
+          <button aria-pressed={tab === 'counter'} onClick={() => setTab('counter')}>
+            Counterpoints ({counter.length})
+          </button>
+          <button aria-pressed={tab === 'trend'} onClick={() => setTab('trend')}>
+            Trends
+          </button>
+        </div>
+        {tab !== 'trend' ? (
+          list.length ? (
+            <EvidenceList key={tab} entries={list} index={index} view={view} />
+          ) : (
+            <p className="muted">No {tab === 'counter' ? 'counterpoints' : 'supporting records'} found.</p>
+          )
+        ) : (
+          <div className="stack">
+            <p className="muted">
+              The last two complete 14-day windows are compared within the same product, country, language and
+              source. An alert signals a change worth checking. It does not identify a cause.
+            </p>
+            {f.trends.length ? (
+              f.trends.map((t, i) => (
+                <div key={i} className="decision-context">
+                  <div className="row">
+                    <b>
+                      {t.product} · {t.country} · {t.language}
+                    </b>
+                    <Chip label={t.alert ? 'Alert' : 'No alert'} tone={t.alert ? 'negative' : 'neutral'} />
+                  </div>
+                  <p>
+                    {data.workspace.sources.find((s) => s.id === t.sourceId)?.name} · Recent {t.recent}/
+                    {t.totalRecent} · Prior {t.prior}/{t.totalPrior}
+                  </p>
+                  <p>{t.reason}</p>
+                </div>
+              ))
+            ) : (
+              <p>No comparable review windows are available.</p>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}

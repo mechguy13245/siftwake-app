@@ -1,0 +1,34 @@
+import { defineConfig } from '@playwright/test'
+import { mkdtempSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+const baseURL = 'http://127.0.0.1:3052'
+const folder = (process.env.HELION_E2E_DIR ??= mkdtempSync(join(tmpdir(), 'hi-ui-')))
+export default defineConfig({
+  testDir: './tests',
+  testMatch: /.*\.spec\.ts/,
+  workers: 1,
+  timeout: 45000,
+  expect: { timeout: 9000 },
+  use: {
+    baseURL,
+    screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
+    viewport: { width: 1420, height: 946 },
+  },
+  webServer: {
+    command: 'node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3052',
+    url: baseURL,
+    reuseExistingServer: false,
+    env: {
+      HELION_DATA_DIR: folder,
+      HELION_LOCAL: '1',
+      HELION_DATABASE_URL: '',
+      HELION_STORAGE: '',
+      HELION_OWNER_KEY: '',
+      HELION_SCHEDULER: 'off',
+      VERCEL: '',
+    },
+  },
+})

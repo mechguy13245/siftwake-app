@@ -1,0 +1,71 @@
+.rehearsal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+}
+.rehearsal > div:first-child {
+  flex: 1 1 260px;
+}
+.rehearsal h3,
+.rehearsal p {
+  margin: 0;
+}
+.rehearsal > div > h3 {
+  margin: 5px 0;
+  font-size: 16px;
+}
+.rehearsal > div > p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.rehearsal-form {
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rehearsal-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+  font-size: 13px;
+}
+.rehearsal-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 2px 0;
+}
+.rehearsal-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.rehearsal-list .rehearsal-check {
+  padding: 11px 14px;
+}
+.rehearsal-list .rehearsal-check + .rehearsal-check {
+  border-top: 1px solid var(--line);
+}
+.rehearsal-check small,
+.rehearsal-check strong {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rehearsal-check strong {
+  margin-top: 3px;
+  color: var(--accent);
+}
+.rehearsal-preview {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--paper);
+  color: var(--ink);
+}
