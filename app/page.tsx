@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Snapshot, Act, Evidence, Finding, ControlProps } from '../lib/types'
+import { CountryField } from '../components/CountryField'
 import { Control } from '../components/Control'
 import { Portfolio } from '../components/Portfolio'
 import { EvidenceDetails, EvidenceEditor, Inbox, type Filter, type Editor } from '../components/Evidence'
@@ -287,7 +288,8 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
         </a>
         <h1>Studio sign in</h1>
         <p className="muted">
-          Enter the access key from your workspace owner. You can explore the sample without a key.
+          Invite only. Ask your studio owner for an access key. If you lost yours, ask them to replace it in
+          Settings.
         </p>
         <form
           className="stack"
@@ -301,7 +303,7 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
             <input
               type="password"
               name="key"
-              placeholder="Your studio access key"
+              placeholder="Your access key"
               required
               autoComplete="current-password"
             />
@@ -319,6 +321,12 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
         <a className="sample-link" href="https://siftwake.vercel.app/#brief">
           Explore the sample brief <ArrowUpRight size={15} />
         </a>
+        <p className="footnote muted">
+          Starting your own studio?{' '}
+          <a className="inline-link" href="https://github.com/mechguy13245/siftwake-app#readme">
+            Set up Siftwake locally
+          </a>
+        </p>
       </section>
     </main>
   )
@@ -729,10 +737,7 @@ function Studio({
                 Product name
                 <input required name="name" maxLength={70} data-first />
               </label>
-              <label className="field">
-                Country code
-                <input required name="country" maxLength={2} pattern="[a-zA-Z]{2}" defaultValue="US" />
-              </label>
+              <CountryField defaultValue="US" />
               <label className="field">
                 Decision question
                 <textarea

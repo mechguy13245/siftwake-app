@@ -87,7 +87,7 @@ test('retry after a temporary load failure, cancel sign-out and end both tabs to
   await expect(key).toBeFocused()
   await key.fill('invalid-example')
   await key.press('Enter')
-  await expect(page.locator('main').getByRole('alert')).toContainText('valid studio key')
+  await expect(page.locator('main').getByRole('alert')).toContainText('valid access key')
   await button(page, 'Open local studio').click()
   await expect(page.locator('h1')).toHaveText('Decision brief')
   await expect(second.locator('h1')).toHaveText('Evidence')

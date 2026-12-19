@@ -10,7 +10,7 @@ const isOwnerKey = (s: string) => {
   const secret = process.env.HELION_OWNER_KEY
   return !!secret && secret.length >= 32 && timingSafeEqual(digest(secret), digest(s))
 }
-const unauthorized = () => new Problem('Sign in with a valid studio key.', 401)
+const unauthorized = () => new Problem('Sign in with a valid access key.', 401)
 const owner = (local: boolean): Identity => ({ name: 'Studio owner', role: 'owner', local })
 export function localAccess(req: Request) {
   return loopback(req) && !process.env.HELION_OWNER_KEY && !process.env.HELION_DATABASE_URL

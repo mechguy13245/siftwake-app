@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import type { ControlProps, Product, Provider, Source, Act } from '@/lib/types'
 import { Badge, ErrorText, formatCount, formatDate, iso, Modal } from './ui'
+import { CountryField } from './CountryField'
 import { Comparison } from './Comparison'
 import { Evaluations } from './Evaluations'
 import { Rehearsal } from './Rehearsal'
@@ -93,16 +94,7 @@ function ProjectForm({
             Product name
             <input required name="name" readOnly={locked} defaultValue={product.name} maxLength={70} />
           </label>
-          <label className="field">
-            Market code
-            <input
-              required
-              name="country"
-              maxLength={2}
-              pattern="[A-Za-z]{2}"
-              defaultValue={product.country}
-            />
-          </label>
+          <CountryField label="Market code" defaultValue={product.country} />
         </div>
         <label className="field">
           Research question

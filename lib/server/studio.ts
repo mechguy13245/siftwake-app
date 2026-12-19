@@ -1,3 +1,4 @@
+import { countryCode } from '../countries'
 import { diagnostics } from './diagnostics'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -25,11 +26,7 @@ import {
 import { checkpoints } from '../checkpoints'
 import type { Source, Run, Overview } from '../types'
 
-const country = z
-  .string()
-  .trim()
-  .regex(/^[A-Za-z]{2}$/)
-  .transform((s) => s.toUpperCase())
+const country = z.string().transform(countryCode).pipe(z.string().length(2))
 const question = z.string().trim().min(1).max(300)
 const project = z.object({
   name,
