@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react'
 import { gnomePolicy, gnomeProduct } from '@/lib/gnome'
-import type { ControlProps, Product, Provider, Source, Act } from '@/lib/types'
+import type { ControlProps, Product, Provider, Source, Act, Snapshot } from '@/lib/types'
 import { Badge, ErrorText, formatCount, formatDate, iso, Modal, WebLink } from './ui'
 import { CountryField } from './CountryField'
 import { Comparison } from './Comparison'
@@ -456,6 +456,65 @@ function access(s: Source, ready: boolean) {
   if (!s.lastSuccess) return 'Awaiting sync'
   return Date.now() - Date.parse(s.lastSuccess) > 172800000 ? 'Stale' : 'Current'
 }
+/**
+ * Customer research setup for workspaces created from a website. Website
+ * monitoring works without it; customer evidence, findings and decisions need a
+ * market and research question first.
+ */
+export function ResearchSetup({
+  data,
+  act,
+  busy,
+  focus = false,
+}: {
+  data: Snapshot
+  act: Act
+  busy: boolean
+  /** Scroll to the form and focus the market field, e.g. after "Set up customer research". */
+  focus?: boolean
+}) {
+  const w = data.workspace
+  const box = useRef<HTMLElement>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!focus || !box.current) return
+    box.current.scrollIntoView({ block: 'start', behavior: 'instant' })
+    box.current.querySelector<HTMLInputElement>('input[name="country"]')?.focus({ preventScroll: true })
+  }, [focus, w.id])
+  async function save(product: Product) {
+    setError('')
+    try {
+      await act('product', { product })
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <section ref={box} className="panel ctrl-panel">
+      <div className="ctrl-top">
+        <h2>Set up customer research</h2>
+      </div>
+      <div className="ctrl-body stack">
+        <p>
+          {w.discovery
+            ? 'Website monitoring works without this. Add a market and research question to import customer feedback, compare themes and prepare a decision.'
+            : 'Choose your product, market and research question before adding customer feedback or connecting a feed.'}
+        </p>
+        {data.user.role !== 'reviewer' ? (
+          <ProjectForm
+            product={w.product}
+            locked={false}
+            busy={busy}
+            save={(product) => void save(product)}
+          />
+        ) : (
+          <p>Ask the workspace owner to complete customer research setup.</p>
+        )}
+        <ErrorText message={error} />
+      </div>
+    </section>
+  )
+}
 export function Control({
   data,
   act,
@@ -464,13 +523,6 @@ export function Control({
   target,
   importNotes,
 }: ControlProps & { target?: string; importNotes: () => void }) {
-  const setupForm = useRef<HTMLDetailsElement>(null)
-  useEffect(() => {
-    if (target !== 'project' || !data.workspace.setupRequired || !setupForm.current) return
-    setupForm.current.open = true
-    setupForm.current.scrollIntoView({ block: 'start', behavior: 'instant' })
-    setupForm.current.querySelector<HTMLInputElement>('input[name="country"]')?.focus({ preventScroll: true })
-  }, [target, data.workspace.id, data.workspace.setupRequired])
   const [view, set] = useState<View | null>(() => {
       if (
         tab === 'watchlist' &&
@@ -492,25 +544,6 @@ export function Control({
   const feedbackFeeds = w.sources.filter((source) => source.provider !== 'manual')
   const activeFeedbackFeeds = feedbackFeeds.filter(
     (source) => source.enabled && w.configStatus[source.id] && source.expires >= iso(),
-  )
-  const researchSetup = (
-    <>
-      <p>
-        {discovery
-          ? 'Website research works independently. Add a market and research question when you want to import customer feedback, compare themes or prepare a decision.'
-          : 'Choose your product, market and research question before adding customer feedback or connecting a feed.'}
-      </p>
-      {data.user.role !== 'reviewer' ? (
-        <ProjectForm
-          product={p}
-          locked={false}
-          busy={busy}
-          save={(product) => perform('product', { product })}
-        />
-      ) : (
-        <p>Ask the workspace owner to complete customer research setup.</p>
-      )}
-    </>
   )
   function show(v: View | null) {
     setError('')
@@ -539,113 +572,6 @@ export function Control({
   return (
     <div className="controls">
       {!view && <ErrorText message={error} />}
-      {tab === 'watchlist' && discovery && (
-        <Panel
-          title={'Competitors · ' + p.competitors.length}
-          tools={
-            <a className="btn small" href={'#brief?workspace=' + encodeURIComponent(w.id)}>
-              <Radar size={15} aria-hidden /> View research
-            </a>
-          }
-        >
-          <div className="ctrl-summary">
-            <span className="ctrl-icon">
-              <Globe2 size={20} aria-hidden />
-            </span>
-            <div>
-              <b>{discovery.profile.name}</b>
-              <p>
-                Website research · {formatCount(discovery.observations.length, 'observation')} ·{' '}
-                {discovery.monitoring ? 'Monitoring enabled' : 'Monitoring paused'}
-              </p>
-            </div>
-          </div>
-          {p.competitors.length ? (
-            <div className="ctrl-competitor-grid">
-              {p.competitors.map((competitor) => {
-                const match = discovery.competitors.find(
-                  (item) => item.name.toLowerCase() === competitor.name.toLowerCase(),
-                )
-                const rows = w.evidence.filter(
-                  (item) => item.product.toLowerCase() === competitor.name.toLowerCase(),
-                )
-                const recent = rows.find((item) => item.kind === 'release')
-                return (
-                  <article className="ctrl-competitor" key={competitor.name}>
-                    <div className="ctrl-competitor-heading">
-                      <Badge name={competitor.name} />
-                      <div>
-                        <h3>
-                          {competitor.url ? (
-                            <WebLink url={competitor.url}>{competitor.name}</WebLink>
-                          ) : (
-                            competitor.name
-                          )}
-                        </h3>
-                        <span>
-                          {match
-                            ? match.relationship === 'direct'
-                              ? 'Direct competitor'
-                              : 'Adjacent product'
-                            : 'Added to watchlist'}
-                        </span>
-                      </div>
-                    </div>
-                    <p>{competitor.job || match?.reason || 'No comparison notes added yet.'}</p>
-                    {recent && (
-                      <p>
-                        Latest change · {formatDate(recent.date)} · {recent.text}
-                      </p>
-                    )}
-                    <small>
-                      {formatCount(
-                        discovery.observations.filter(
-                          (observation) =>
-                            observation.product.toLowerCase() === competitor.name.toLowerCase(),
-                        ).length,
-                        'website observation',
-                      )}{' '}
-                      · {formatCount(rows.length, 'feedback record')}
-                    </small>
-                  </article>
-                )
-              })}
-            </div>
-          ) : (
-            <p className="ctrl-body">
-              No competitor matches are saved yet. Return to research to review coverage or try again.
-            </p>
-          )}
-          <p className="ctrl-footnote">
-            Website matches are AI suggestions. Review their sources in the research overview before using a
-            match.
-          </p>
-        </Panel>
-      )}
-      {tab === 'watchlist' && w.setupRequired && (
-        <Panel title={discovery ? 'Set up customer research' : 'Set up your research'}>
-          <div className="ctrl-body">
-            {discovery ? (
-              <>
-                <p>
-                  Optional for website monitoring. Required before adding customer feedback or connecting a
-                  feedback feed.
-                </p>
-                <details
-                  ref={setupForm}
-                  className="ctrl-disclosure ctrl-setup"
-                  open={target === 'project' || undefined}
-                >
-                  <summary>Add customer research details</summary>
-                  <div className="ctrl-disclosure-content stack">{researchSetup}</div>
-                </details>
-              </>
-            ) : (
-              researchSetup
-            )}
-          </div>
-        </Panel>
-      )}
       {tab === 'watchlist' && !w.setupRequired && (
         <>
           <Panel
@@ -668,46 +594,6 @@ export function Control({
             </div>
           </Panel>
           <Comparison data={data} />
-          {!discovery && (
-            <Panel title={'Competitors · ' + p.competitors.length}>
-              {p.competitors.map((r) => {
-                const rows = w.evidence.filter((e) => e.product.toLowerCase() === r.name.toLowerCase())
-                const recent = rows.filter((e) => e.kind === 'release')[0]
-                return (
-                  <div key={r.name} className="ctrl-row">
-                    <Badge name={r.name} />
-                    <div className="ctrl-main">
-                      <b>{r.name}</b>
-                      <p>{r.job}</p>
-                      {recent && (
-                        <p>
-                          Latest change · {formatDate(recent.date)} · {recent.text}
-                        </p>
-                      )}
-                    </div>
-                    <span className="ctrl-count">
-                      {rows.length} record{rows.length === 1 ? '' : 's'}
-                    </span>
-                    {r.url && (
-                      <a
-                        className="btn icon"
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={'Open ' + r.name}
-                      >
-                        <ArrowUpRight size={16} />
-                      </a>
-                    )}
-                  </div>
-                )
-              })}
-              <p className="ctrl-body">
-                A watchlist sets the comparison. Add authorized sources to monitor these apps or record a
-                verified product change under Evidence.
-              </p>
-            </Panel>
-          )}
         </>
       )}
       {tab === 'sources' && (

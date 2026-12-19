@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useLayoutEffect, useState, useMemo, useRef, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, useMemo, useRef } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,7 +12,6 @@ import {
   Files,
   Folders,
   FlaskConical,
-  Focus,
   Layers,
   LayoutDashboard,
   LoaderCircle,
@@ -23,12 +22,14 @@ import {
   RefreshCw,
   Settings2,
   Tags,
+  Users2,
   X,
 } from 'lucide-react'
 import type { Snapshot, Act, Evidence, Finding, ControlProps } from '../lib/types'
 import { exportBlockers, questionGap } from '../lib/brief'
-import { CountryField } from '../components/CountryField'
-import { Control } from '../components/Control'
+import { Control, ResearchSetup } from '../components/Control'
+import { Competitors } from '../components/Competitors'
+import { CreateWorkspace } from '../components/CreateWorkspace'
 import { Portfolio } from '../components/Portfolio'
 import { Pricing } from '../components/Pricing'
 import { AccountAuth, AuthShell } from '../components/AccountAuth'
@@ -42,18 +43,16 @@ import {
 } from '../components/Evidence'
 import { Decisions, DecisionDetail, LogDecision } from '../components/Decisions'
 import { Brief, FindingDialog } from '../components/Brief'
-import { Discovery } from '../components/Discovery'
 import { Overview } from '../components/Overview'
-import { ResearchProgress } from '../components/ResearchProgress'
 import { organize } from '../components/analysisView'
 import { Brand, Badge, Chip, ErrorText, Modal, iso, formatCount, formatDate } from '../components/ui'
 
 const nav = {
   brief: { key: 'Overview', icon: LayoutDashboard },
   report: { key: 'Decision brief', icon: Layers },
-  evidence: { key: 'Evidence', icon: Files },
+  evidence: { key: 'Customer evidence', icon: Files },
   decisions: { key: 'Decisions', icon: BookOpenCheck },
-  watchlist: { key: 'Watchlist', icon: Focus },
+  watchlist: { key: 'Competitors', icon: Users2 },
   sources: { key: 'Sources', icon: Database },
   settings: { key: 'Settings', icon: Settings2 },
   pricing: { key: 'Pricing', icon: Tags },
@@ -181,8 +180,7 @@ export default function Page() {
         opened.current = snapshot.workspace.id
         if (!snapshot.workspaces.some((ws) => ws.id === storedWorkspace())) rememberWorkspace()
         else if (active) rememberWorkspace(snapshot.workspace.id)
-        const initialTab =
-          snapshot.workspace.setupRequired && !snapshot.workspace.discovery ? 'watchlist' : currentTab()
+        const initialTab = currentTab()
         writeRoute(initialTab, snapshot.workspace.id, routeFilter(snapshot.workspace), true)
         setTab(initialTab)
         setData(snapshot)
@@ -316,12 +314,9 @@ export default function Page() {
           localStorage.setItem('helion.sessionChanged', String(Date.now()))
         } catch {}
       if (['create', 'discoverCreate', 'discover', 'discoveryRefresh', 'select', 'logout'].includes(action))
-        go(r.data?.workspace.setupRequired && !r.data.workspace.discovery ? 'watchlist' : 'brief')
+        go('brief')
       if ((action === 'login' || action === 'local') && r.data)
-        go(
-          r.data.workspace.setupRequired && !r.data.workspace.discovery ? 'watchlist' : currentTab(),
-          routeFilter(r.data.workspace),
-        )
+        go(currentTab(), routeFilter(r.data.workspace))
       if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
       else if (r.message || successes[action]) setNotice(r.message || successes[action])
       return r
@@ -434,8 +429,6 @@ function Studio({
     p = w.product
   const index = useMemo(() => organize(w), [w])
   const [panel, setPanel] = useState<'menu' | 'switch' | 'portfolio' | 'create' | 'approve' | 'logout'>()
-  const [createWebsite, setCreateWebsite] = useState('')
-  const [createCountry, setCreateCountry] = useState<string>()
   const [editor, setEditor] = useState<Editor>()
   const [finding, setFinding] = useState<Finding>()
   const [logging, setLogging] = useState(false)
@@ -467,7 +460,7 @@ function Studio({
     setEditor(next)
   }
   const add = () => {
-    if (w.setupRequired) navigate('watchlist', {}, 'project')
+    if (w.setupRequired) navigate('evidence', {}, 'project')
     else openEditor({ mode: 'new' })
   }
   const openFinding = (f: Finding) => {
@@ -480,8 +473,6 @@ function Studio({
   const close = () => {
     setPanel(undefined)
     setDialogError('')
-    setCreateWebsite('')
-    setCreateCountry(undefined)
   }
   // Move focus in the navigation commit. A later animation frame can steal
   // it from a control the user has already reached on the new screen.
@@ -492,14 +483,6 @@ function Studio({
     document.getElementById('main-content')?.focus({ preventScroll: true })
   })
   const navigate = (next: Tab, filters: Filter = {}, target?: string) => {
-    if (
-      w.setupRequired &&
-      !['brief', 'report', 'watchlist', 'settings', 'pricing'].includes(next) &&
-      !(next === 'sources' && w.discovery)
-    ) {
-      next = 'watchlist'
-      target = 'project'
-    }
     close()
     setError('')
     setEditor(undefined)
@@ -563,23 +546,12 @@ function Studio({
       setError((e as Error).message)
     }
   }
-  const create = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const website = String(form.get('website') ?? '').trim()
-    confirm(website ? 'discoverCreate' : 'create', {
-      ...(website ? { url: website } : {}),
-      name: form.get('name'),
-      country: String(form.get('country')).trim().toUpperCase(),
-      question: form.get('question'),
-    })
-  }
   const subtitle = {
     brief: 'Your competitors, product insights and website updates.',
     report: p.question || 'Turn customer feedback into your next product decision.',
-    evidence: 'Inspect original feedback and the observations behind each finding.',
+    evidence: 'Original customer feedback and the observations behind each finding.',
     decisions: 'Track what you chose, what shipped and what happened next.',
-    watchlist: 'Your comparison scope and customer research focus.',
+    watchlist: 'Who you compete with, what they offer and what changed.',
     sources: 'See what is monitored and connect customer feedback.',
     settings: 'Manage access to this research workspace.',
     pricing: 'Monthly plans for founders, product teams and app studios.',
@@ -596,7 +568,10 @@ function Studio({
       >
         <Icon size={17} />
         {item.key}
-        {key === 'evidence' && <span className="nav-count">{w.evidence.length}</span>}
+        {key === 'evidence' && !w.setupRequired && <span className="nav-count">{w.evidence.length}</span>}
+        {key === 'watchlist' && !!(w.discovery?.competitors.length ?? w.product.competitors.length) && (
+          <span className="nav-count">{w.discovery?.competitors.length ?? w.product.competitors.length}</span>
+        )}
         {key === 'decisions' && !!w.decisions.length && (
           <span className="nav-count">{w.decisions.length}</span>
         )}
@@ -623,10 +598,10 @@ function Studio({
           <ChevronsUpDown size={15} />
         </button>
         <nav className="nav-list" aria-label="Studio">
-          <div className="eyebrow">Intelligence</div>
-          {navItem('brief')}
+          <div className="eyebrow">Competitor intelligence</div>
+          {(['brief', 'watchlist'] as Tab[]).map(navItem)}
           <div className="eyebrow">Customer research</div>
-          {(['report', 'evidence', 'decisions', 'watchlist'] as Tab[]).map(navItem)}
+          {(['report', 'evidence', 'decisions'] as Tab[]).map(navItem)}
           <div className="eyebrow">Workspace</div>
           {(['sources', 'settings', 'pricing'] as Tab[]).map(navItem)}
           {owner && (
@@ -765,7 +740,7 @@ function Studio({
                   ))}
               </div>
             )}
-            {tab === 'evidence' && analyst && w.evidence.length > 0 && (
+            {tab === 'evidence' && !w.setupRequired && analyst && w.evidence.length > 0 && (
               <button className="btn primary" onClick={add}>
                 <Plus size={16} />
                 Add evidence
@@ -821,15 +796,12 @@ function Studio({
               act={act}
               busy={busy}
               openReport={() => navigate('report')}
-              openEvidence={() =>
-                navigate(
-                  w.setupRequired ? 'watchlist' : 'evidence',
-                  {},
-                  w.setupRequired ? 'project' : undefined,
-                )
-              }
+              openEvidence={() => navigate('evidence', {}, w.setupRequired ? 'project' : undefined)}
               openSources={() => navigate('sources')}
-              openWatch={() => navigate('watchlist', {}, w.setupRequired ? 'project' : undefined)}
+              openCompetitors={() => navigate('watchlist')}
+              openWatch={() =>
+                w.setupRequired ? navigate('evidence', {}, 'project') : navigate('watchlist')
+              }
               add={add}
             />
           )}
@@ -844,10 +816,17 @@ function Studio({
               review={() => navigate('evidence', { tone: 'review' })}
               add={add}
               openFinding={openFinding}
-              openWatch={(edit) => navigate('watchlist', {}, edit && analyst ? 'project' : undefined)}
+              openWatch={(edit) =>
+                w.setupRequired
+                  ? navigate('evidence', {}, 'project')
+                  : navigate('watchlist', {}, edit && analyst ? 'project' : undefined)
+              }
             />
           )}
-          {tab === 'evidence' && (
+          {tab === 'evidence' && w.setupRequired && (
+            <ResearchSetup data={data} act={act} busy={busy} focus={controlTarget === 'project'} />
+          )}
+          {tab === 'evidence' && !w.setupRequired && (
             <Inbox
               data={data}
               index={index}
@@ -867,8 +846,19 @@ function Studio({
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('report')} />
           )}
           {tab === 'pricing' && <Pricing />}
-          {tab === 'watchlist' && w.setupRequired && !w.discovery && !w.demo && (
-            <Discovery data={data} act={act} busy={busy} heading="Start with your website" />
+          {tab === 'watchlist' && (
+            <Competitors
+              data={data}
+              act={act}
+              busy={busy}
+              openOverview={() => navigate('brief')}
+              openEvidence={(product) =>
+                w.setupRequired
+                  ? navigate('evidence', {}, 'project')
+                  : navigate('evidence', product ? { product } : {})
+              }
+              openSources={() => navigate('sources')}
+            />
           )}
           {(tab === 'watchlist' || tab === 'sources' || tab === 'settings') && (
             <Control
@@ -880,7 +870,7 @@ function Studio({
               target={controlTarget}
               importNotes={() => {
                 if (w.setupRequired) {
-                  navigate('watchlist', {}, 'project')
+                  navigate('evidence', {}, 'project')
                   return
                 }
                 navigate('evidence')
@@ -939,74 +929,13 @@ function Studio({
         </Modal>
       )}
       {panel === 'create' && (
-        <Modal title="New workspace" close={close} busy={busy}>
-          <form onSubmit={create}>
-            <fieldset
-              disabled={busy}
-              hidden={pending === 'discoverCreate'}
-              style={pending === 'discoverCreate' ? { display: 'none' } : undefined}
-              className="stack"
-              onChange={(event) => {
-                const input = event.target
-                if (input instanceof HTMLInputElement && input.name === 'country')
-                  setCreateCountry(input.value)
-              }}
-            >
-              <p className="muted">Enter your website. Get a competitor landscape you can keep watching.</p>
-              <label className="field">
-                Website
-                <input
-                  name="website"
-                  inputMode="url"
-                  autoComplete="url"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={2048}
-                  placeholder="your-product.com"
-                  data-first
-                  value={createWebsite}
-                  onChange={(event) => setCreateWebsite(event.target.value)}
-                />
-              </label>
-              <label className="field">
-                Product name
-                <input
-                  required={!createWebsite.trim()}
-                  name="name"
-                  maxLength={70}
-                  placeholder={createWebsite.trim() ? 'Optional — discovered from your website' : undefined}
-                />
-              </label>
-              <CountryField
-                key={createWebsite.trim() ? 'website' : 'manual'}
-                required={!createWebsite.trim()}
-                defaultValue={createCountry ?? (createWebsite.trim() ? '' : 'US')}
-              />
-              <label className="field">
-                Decision question
-                <textarea
-                  required={!createWebsite.trim()}
-                  name="question"
-                  maxLength={300}
-                  rows={3}
-                  placeholder={
-                    createWebsite.trim()
-                      ? 'Optional — what do you want to learn?'
-                      : 'Which problem should we solve next?'
-                  }
-                />
-              </label>
-              <ErrorText message={dialogError} />
-              <div className="form-actions">
-                <button type="button" className="btn" onClick={close}>
-                  Cancel
-                </button>
-                <button className="btn primary">Create workspace</button>
-              </div>
-            </fieldset>
-            {pending === 'discoverCreate' && <ResearchProgress url={createWebsite} />}
-          </form>
-        </Modal>
+        <CreateWorkspace
+          busy={busy}
+          pending={pending}
+          error={dialogError}
+          close={close}
+          submit={(action, payload) => void confirm(action, payload)}
+        />
       )}
       {panel === 'approve' && (
         <Modal title="Approve this brief?" overline={p.name} close={close} busy={busy}>

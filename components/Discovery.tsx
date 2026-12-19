@@ -25,6 +25,7 @@ import type {
   SiteObservation,
 } from '../lib/discovery/types'
 import { ErrorText, formatDate, initials } from './ui'
+import { SourceLink as ResearchLink, checked, coverageLabels, domain, excerpt, kindLabels } from './research'
 import { ResearchProgress } from './ResearchProgress'
 import styles from './Discovery.module.css'
 
@@ -36,14 +37,6 @@ const views: { id: View; label: string }[] = [
   { id: 'insights', label: 'Product insights' },
   { id: 'coverage', label: 'Coverage' },
 ]
-const coverageLabels: Record<DiscoveryCoverage['status'], string> = {
-  active: 'Active',
-  partial: 'Limited coverage',
-  'not-connected': 'Not connected',
-  blocked: 'Blocked',
-}
-const kindLabels = { positioning: 'Positioning', pricing: 'Pricing', feature: 'Feature', release: 'Release' }
-
 function suggestedWebsite(data: Snapshot) {
   if (data.workspace.discovery?.url) return data.workspace.discovery.url
   return (
@@ -52,31 +45,11 @@ function suggestedWebsite(data: Snapshot) {
       ?.trim() ?? ''
   )
 }
-function domain(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
-function excerpt(text: string, limit = 155) {
-  if (text.length <= limit) return text
-  const cut = text.slice(0, limit)
-  return cut.slice(0, Math.max(cut.lastIndexOf(' '), limit - 25)) + '…'
-}
-function checked(value?: string) {
-  return value ? formatDate(value, true, true) : 'Not yet checked'
-}
 function SourceLink({ url, children }: { url: string; children: ReactNode }) {
-  try {
-    if (!['http:', 'https:'].includes(new URL(url).protocol)) return <span>{children}</span>
-  } catch {
-    return <span>{children}</span>
-  }
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer nofollow" className={styles.link}>
-      {children} <ArrowUpRight size={13} aria-hidden />
-    </a>
+    <ResearchLink url={url} className={styles.link}>
+      {children}
+    </ResearchLink>
   )
 }
 function CompetitorCard({
@@ -227,6 +200,7 @@ export function Discovery({
   children,
   onSources,
   onEvidence,
+  onCompetitors,
 }: {
   data: Snapshot
   act: Act
@@ -235,6 +209,8 @@ export function Discovery({
   children?: ReactNode
   onSources?: () => void
   onEvidence?: () => void
+  /** Opens the Competitors page with the full comparison and profiles. */
+  onCompetitors?: () => void
 }) {
   const discovery = data.workspace.discovery
   const latestRun = data.diagnostics?.discoveryRuns?.[0]

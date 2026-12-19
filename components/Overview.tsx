@@ -12,6 +12,7 @@ export function Overview({
   openEvidence,
   openSources,
   openWatch,
+  openCompetitors,
   add,
 }: {
   data: Snapshot
@@ -21,6 +22,8 @@ export function Overview({
   openEvidence: () => void
   openSources: () => void
   openWatch: () => void
+  /** Opens the Competitors page (#watchlist). */
+  openCompetitors?: () => void
   add: () => void
 }) {
   const w = data.workspace
@@ -28,7 +31,14 @@ export function Overview({
   return (
     <div className={styles.overview}>
       {!w.demo ? (
-        <Discovery data={data} act={act} busy={busy} onSources={openSources} onEvidence={openEvidence} />
+        <Discovery
+          data={data}
+          act={act}
+          busy={busy}
+          onSources={openSources}
+          onEvidence={openEvidence}
+          onCompetitors={openCompetitors}
+        />
       ) : (
         <>
           <section className={styles.sample}>
