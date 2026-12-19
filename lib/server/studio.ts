@@ -1,3 +1,4 @@
+import { diagnostics } from './diagnostics'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { exists, expect, get, insert, list, lease, commit, Problem, type State } from './db'
@@ -123,7 +124,7 @@ export async function snapshot(user: Identity, requested?: string) {
       return live
     })
   }
-  const { cursors, lastCheck, lastMonday, scheduledRuns, ...workspace } = w
+  const { cursors, lastCheck, lastMonday, scheduledRuns, researchRuns, ...workspace } = w
   workspace.configStatus = Object.fromEntries(w.sources.map((s) => [s.id, approvedConfig(w, s)]))
   if (user.role !== 'owner')
     workspace.sources = workspace.sources.map((s) => ({
@@ -140,6 +141,7 @@ export async function snapshot(user: Identity, requested?: string) {
       demo: x.demo,
       ...(user.role === 'owner' ? { overview: overview(x.id === id ? w : x) } : {}),
     })),
+    ...(user.role === 'owner' ? { diagnostics: await diagnostics(w) } : {}),
     members: user.role === 'owner' ? await members(id) : [],
   }
 }

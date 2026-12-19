@@ -1,6 +1,72 @@
-import { commit, get, lease, list, Problem } from './db'
+import { createHmac } from 'node:crypto'
+import { commit, db, get, lease, list, Problem, type State } from './db'
+import type { Source } from '../types'
 import { needsPurge, windowChanged, purge, refresh, synchronize, approvedConfig } from './research'
 import { day, iso, date } from './example'
+
+// The daily Vercel invocation can land anywhere in the hour. For 15-minute
+// schedulers, avoid repeating telemetry retention work on all four passes.
+async function pruneIfDue() {
+  const now = new Date()
+  if (now.getUTCHours() !== 6 || (process.env.HELION_SCHEDULER !== 'vercel' && now.getUTCMinutes() >= 15))
+    return
+  try {
+    const { pruneRuns } = await import('./diagnostics')
+    await pruneRuns()
+  } catch {
+    // Failure of a telemetry store must not block evidence deletion.
+    console.warn('Diagnostic retention check failed.')
+  }
+}
+
+function draftDue(w: State, now: Date) {
+  return (
+    now.getUTCDay() === 1 &&
+    now.getUTCHours() >= 6 &&
+    w.lastMonday !== now.toISOString().slice(0, 10) &&
+    !w.demo &&
+    w.evidence.length > 0
+  )
+}
+function feedDue(w: State, s: Source, now: Date) {
+  if (s.provider === 'manual' || !s.enabled || w.demo) return false
+  const checked = w.scheduledRuns?.[s.id]
+  if (!checked || !approvedConfig(w, s)) return true
+  // Vercel's daily invocation can arrive earlier within the hour than yesterday's.
+  return process.env.HELION_SCHEDULER === 'vercel'
+    ? checked.slice(0, 10) !== now.toISOString().slice(0, 10)
+    : now.getTime() - Date.parse(checked) >= (s.lastError ? day / 4 : day - 60000)
+}
+export function maintenanceDue(w: State) {
+  const now = new Date()
+  return needsPurge(w) || windowChanged(w) || draftDue(w, now) || w.sources.some((s) => feedDue(w, s, now))
+}
+
+// Inngest persists step results. Keep customer content, names, source identifiers,
+// workspace IDs and raw backend errors inside the studio server.
+function target(key: Buffer, id: string) {
+  return createHmac('sha256', key).update('helion/maintenance/1/').update(id).digest('hex')
+}
+export async function dueTargets() {
+  if (process.env.HELION_SCHEDULER !== 'inngest') return []
+  try {
+    await pruneIfDue()
+    const { key } = await db()
+    return (await list()).filter(maintenanceDue).map((w) => target(key, w.id))
+  } catch {
+    throw new Error('Unable to determine pending maintenance.')
+  }
+}
+export async function checkTarget(token: string) {
+  if (process.env.HELION_SCHEDULER !== 'inngest') return false
+  try {
+    const { key } = await db()
+    const w = (await list()).find((w) => target(key, w.id) === token)
+    return w && maintenanceDue(w) ? await checkWorkspace(w.id) : false
+  } catch {
+    throw new Error('Unable to finish workspace maintenance.')
+  }
+}
 
 export async function checkWorkspace(id: string) {
   return lease(id, async () => {
@@ -8,28 +74,20 @@ export async function checkWorkspace(id: string) {
     const due = needsPurge(w)
     if (due) purge(w)
     const started = iso()
-    const monday = new Date().getUTCDay() === 1 && new Date().getUTCHours() >= 6
-    const draft = monday && w.lastMonday !== date() && !w.demo && w.evidence.length > 0
+    const now = new Date(started)
+    const draft = draftDue(w, now)
     let changed = due || draft || windowChanged(w)
     // Four 45-second scans leave room in the five-minute lease for inference.
     // Due feeds beyond that budget are picked up by the following tick.
     let scans = 0
     for (const s of w.sources) {
-      if (s.provider === 'manual' || !s.enabled || w.demo) continue
+      if (!feedDue(w, s, now)) continue
       w.scheduledRuns ??= {}
-      const checked = w.scheduledRuns[s.id]
       if (!approvedConfig(w, s)) {
         s.lastError = 'Server authorization unavailable. Feed paused.'
         s.enabled = false
         delete s.since
       } else {
-        // Vercel's daily invocation may arrive earlier within the hour than yesterday's.
-        const alreadyChecked =
-          checked &&
-          (process.env.HELION_SCHEDULER === 'vercel'
-            ? checked.slice(0, 10) === started.slice(0, 10)
-            : Date.now() - Date.parse(checked) < (s.lastError ? day / 4 : day - 60000))
-        if (alreadyChecked) continue
         if (scans >= 4) continue
         scans++
         await synchronize(w, s)
@@ -47,17 +105,12 @@ export async function checkWorkspace(id: string) {
   })
 }
 export async function tick() {
+  await pruneIfDue()
   const all = await list()
   let updated = 0,
     missed = 0
   for (const w of all) {
-    // Avoid acquiring a write lease for empty studios and idle examples.
-    if (
-      (w.demo || (!w.evidence.length && w.sources.every((s) => !s.enabled || s.provider === 'manual'))) &&
-      !needsPurge(w) &&
-      !windowChanged(w)
-    )
-      continue
+    if (!maintenanceDue(w)) continue
     try {
       if (await checkWorkspace(w.id)) updated++
     } catch (e) {

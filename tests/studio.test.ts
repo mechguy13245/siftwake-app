@@ -107,6 +107,8 @@ test('access stays local, project members cannot switch workspaces, revoked sess
     [w.id],
   )
   assert.deepEqual(view.members, [])
+  assert.ok(!('diagnostics' in view))
+  assert.ok(!('researchRuns' in view.workspace))
   assert.equal(view.workspace.sources[0].configKey, '')
   assert.notEqual(view.workspace.sources[0].policy, w.sources[0].policy)
   await assert.rejects(() => snapshot(a, 'demo-vidlash'), errorStatus(403))

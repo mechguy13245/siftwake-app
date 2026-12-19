@@ -15,7 +15,14 @@ const headers = [
 export default {
   devIndicators: false,
   poweredByHeader: false,
-  serverExternalPackages: ['onnxruntime-web', '@huggingface/tokenizers', '@electric-sql/pglite', 'postgres'],
+  serverExternalPackages: [
+    'onnxruntime-web',
+    '@huggingface/tokenizers',
+    '@electric-sql/pglite',
+    'postgres',
+    '@mastra/core',
+    '@mastra/observability',
+  ],
   outputFileTracingIncludes: { '/api/**': ['./model-assets/**'] },
   outputFileTracingExcludes: { '/*': ['./.data/**', './.env*', './test-results/**'] },
   async headers() {

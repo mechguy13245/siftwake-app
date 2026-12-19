@@ -1,3 +1,5 @@
+import { quality, recordRun as recordEvaluation } from './diagnostics'
+import { withResearchTrace, type ResearchMetrics } from '../mastra'
 import { randomUUID } from 'node:crypto'
 import type { State } from './db'
 import type { Evidence, RecordInput, Source, Run, AnalysisInput, Decision } from '../types'
@@ -80,14 +82,51 @@ export async function refresh(w: State) {
   delete w.analysisError
   if (!w.evidence.length) return
   const input = currentInput(w)
+  const started = performance.now()
+  const elapsed = (t: number) => Math.max(0, Math.round(performance.now() - t))
+  const timings = { analysisMs: 0, validationMs: 0, evaluationMs: 0 }
+  const timed = async <T>(key: keyof typeof timings, fn: () => T | Promise<T>) => {
+    const start = performance.now()
+    try {
+      return await fn()
+    } finally {
+      timings[key] = elapsed(start)
+    }
+  }
+  const traced = await withResearchTrace(async (stage, score) => {
+    let metrics: ResearchMetrics = {
+      validation: 0,
+      citationCoverage: 0,
+      classifiedShare: 0,
+      counterpointShare: 0,
+    }
+    try {
+      const analysis = await timed('analysisMs', () => stage('analysis', () => analyze(input)))
+      await timed('validationMs', () => stage('validation', () => validateAnalysis(input, analysis)))
+      w.analysis = analysis
+      metrics = quality(analysis)
+    } catch {
+      w.analysisError =
+        'Analysis stopped. Verify the local model assets and retry. No unverified brief was saved.'
+    }
+    await timed('evaluationMs', () => stage('evaluation', () => score(metrics)))
+    return metrics
+  })
+  const a = w.analysis as import('../types').Analysis | undefined
   try {
-    const analysis = await analyze(input)
-    validateAnalysis(input, analysis)
-    w.analysis = analysis
-  } catch (e) {
-    console.error('Analysis stopped', e instanceof Error ? e.name : 'unknown')
-    w.analysisError =
-      'Analysis stopped. Verify the local model assets and retry. No unverified brief was saved.'
+    await recordEvaluation(w, {
+      traceId: traced.traceId,
+      exportState: traced.exportState,
+      at: input.now,
+      durationMs: elapsed(started),
+      ...timings,
+      ...traced.value,
+      status: a ? 'ok' : 'error',
+      records: a ? new Set(a.observations.map((o) => o.evidenceId)).size : 0,
+      findings: a?.findings.length ?? 0,
+    })
+  } catch {
+    console.warn('Unable to retain analysis measurements.')
   }
 }
 export function ensureBrief(w: State) {

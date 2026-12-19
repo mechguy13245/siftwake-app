@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
-import type { Workspace } from '../types'
+import type { Workspace, ResearchRun } from '../types'
 import type { BlobStore } from './blob'
 
 type DB = {
@@ -108,6 +108,7 @@ export function db() {
 }
 export type State = Workspace & {
   cursors: Record<string, string>
+  researchRuns?: ResearchRun[]
   lastCheck?: string
   lastMonday?: string
   scheduledRuns?: Record<string, string>

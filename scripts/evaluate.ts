@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { analyze, validateAnalysis } from '../lib/analysis'
 import { topics } from '../lib/ai/topics'
+import { withResearchTrace } from '../lib/mastra'
+import { quality } from '../lib/server/diagnostics'
 import type { AnalysisInput } from '../lib/types'
 
 // Synthetic, single-primary-topic examples. "Other" means no supported topic.
@@ -186,14 +188,46 @@ const input: AnalysisInput = {
     language: 'en',
   })),
 }
-const result = await analyze(input)
-validateAnalysis(input, result)
-const actual = rows.map((row, i) => {
-  const theme = result.observations.find((obs) => obs.evidenceId === String(i))?.theme
-  return topics.find((t) => t.theme === theme)?.theme ?? 'Other'
-})
-const baseline = rows.map(({ text }) => topics.find((t) => t.cue.test(text))?.theme ?? 'Other')
+const tracked = process.argv.includes('--trace')
+if (
+  tracked &&
+  (records === development || !process.env.MASTRA_PROJECT_ID || !process.env.MASTRA_PLATFORM_ACCESS_TOKEN)
+) {
+  throw Error('Tracked evaluation requires the holdout and a configured Mastra Platform project.')
+}
 const correct = (predicted: string[]) => rows.filter((r, i) => predicted[i] === r.theme).length
+const evaluate = async (result: Awaited<ReturnType<typeof analyze>>) => {
+  const actual = rows.map((row, i) => {
+    const theme = result.observations.find((obs) => obs.evidenceId === String(i))?.theme
+    return topics.find((t) => t.theme === theme)?.theme ?? 'Other'
+  })
+  const baseline = rows.map(({ text }) => topics.find((t) => t.cue.test(text))?.theme ?? 'Other')
+  return { result, actual, baseline }
+}
+async function execute() {
+  if (!tracked) {
+    const result = await analyze(input)
+    validateAnalysis(input, result)
+    return evaluate(result)
+  }
+  const run = await withResearchTrace(async (stage, score) => {
+    const result = await stage('analysis', () => analyze(input))
+    await stage('validation', () => validateAnalysis(input, result))
+    return stage('evaluation', async () => {
+      const r = await evaluate(result)
+      await score({
+        ...quality(result),
+        topicAgreement: correct(r.actual) / rows.length,
+        keywordAgreement: correct(r.baseline) / rows.length,
+      })
+      return r
+    })
+  }, true)
+  if (run.exportState !== 'flushed') throw Error('The synthetic evaluation could not be exported.')
+  console.log('Mastra holdout trace', run.traceId)
+  return run.value
+}
+const { result, actual, baseline } = await execute()
 console.log(records === development ? 'Synthetic development' : 'Synthetic holdout', result.model)
 console.log('Top-1 matches', correct(actual), 'of', rows.length, 'vs keyword baseline', correct(baseline))
 for (const theme of new Set([...Object.keys(records), ...actual])) {

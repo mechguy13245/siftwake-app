@@ -22,6 +22,7 @@ import {
 import type { ControlProps, Product, Provider, Source, Act } from '@/lib/types'
 import { Badge, ErrorText, formatDate, iso, Modal } from './ui'
 import { Comparison } from './Comparison'
+import { Evaluations } from './Evaluations'
 import { Rehearsal } from './Rehearsal'
 import './control.css'
 
@@ -590,6 +591,9 @@ export function Control({ data, act, busy, tab }: ControlProps) {
               </div>
             </div>
           </Panel>
+          {owner && data.diagnostics && (
+            <Evaluations key={w.id} diagnostics={data.diagnostics} sample={w.demo} />
+          )}
           {owner && (
             <Panel
               title="Workspace access"

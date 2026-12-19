@@ -14,7 +14,7 @@ npm run build
 npm start
 ```
 
-Open [Helion Intel](http://127.0.0.1:3047). On an installed build, just run `npm start`. For development use `npm run dev`. Only run one instance per local database. The first build downloads verified MiniLM files. Inference runs locally on the server. It needs no paid AI key.
+Open [Helion Intel](http://127.0.0.1:3047). On an installed build, just run `npm start`. For development use `npm run dev`. Only run one instance per local database. The first build downloads verified MiniLM files. Inference runs locally on the server. It needs no paid AI key. Owners can inspect trace history in Settings. Optional Mastra export is limited to aggregate diagnostics.
 
 The default is for one trusted user on this computer. Anyone who can use the local server can open it as owner. On a shared computer set a high-entropy `HELION_OWNER_KEY` in an untracked `.env.local` and restart before importing private research. Sign-out alone cannot lock an automatic local owner session. Do not forward the local port.
 
@@ -51,6 +51,7 @@ For production research verify rate limits, response sizes, backup recovery, del
 
 - [Step-by-step implementation and launch plan](docs/build-plan.md)
 - [API and permissions](docs/api.md)
+- [Runtime evaluations, Mastra traces, Supabase and Inngest](docs/observability.md)
 - [Model evaluation and study protocol](docs/evaluation.md)
 - [Checks and remaining acceptance work](docs/verification.md)
 

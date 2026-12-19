@@ -156,7 +156,32 @@ export type Overview = {
   needsRefresh: boolean
   country: string
 }
+export type ResearchRun = {
+  traceId: string
+  at: string
+  durationMs: number
+  analysisMs: number
+  validationMs: number
+  evaluationMs: number
+  records: number
+  findings: number
+  citationCoverage: number
+  classifiedShare: number
+  counterpointShare: number
+  validation: number
+  exportState: 'local' | 'flushed' | 'failed'
+  status: 'ok' | 'error'
+}
+export type Diagnostics = {
+  mastra: boolean
+  gateway: boolean
+  supabase: boolean
+  scheduler: 'inngest' | 'vercel' | 'local' | 'off'
+  runs: ResearchRun[]
+  history: 'supabase' | 'workspace' | 'unavailable'
+}
 export type Snapshot = {
+  diagnostics?: Diagnostics
   members?: Member[]
   user: Account
   workspaces: { id: string; name: string; demo: boolean; overview?: Overview }[]
