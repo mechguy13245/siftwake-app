@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useMemo, useRef, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, useMemo, useRef, type FormEvent } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -364,12 +364,20 @@ function Studio({
     setPanel(undefined)
     setDialogError('')
   }
+  // Move focus in the navigation commit. A later animation frame can steal
+  // it from a control the user has already reached on the new screen.
+  const focusMain = useRef(false)
+  useLayoutEffect(() => {
+    if (!focusMain.current) return
+    focusMain.current = false
+    document.getElementById('main-content')?.focus({ preventScroll: true })
+  })
   const navigate = (next: Tab) => {
     close()
     setError('')
     setFilter({})
+    focusMain.current = true
     go(next)
-    requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }))
   }
   const closeFinding = () => {
     setFinding(undefined)
@@ -382,7 +390,7 @@ function Studio({
       s.provider !== 'manual' &&
       (s.lastError || !s.lastSuccess || Date.now() - Date.parse(s.lastSuccess) > 2 * 86400000),
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
     setEditor(undefined)
     setFinding(undefined)
     setDecisionId('')

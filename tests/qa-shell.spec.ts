@@ -299,3 +299,29 @@ test('malformed responses and rejected uploads show a recoverable error with the
   await button(d, 'Cancel').click()
   await expect(page.getByText(draft)).toHaveCount(0)
 })
+
+test('navigation finishes moving focus before the first control can receive keyboard input', async ({
+  page,
+}) => {
+  await start(page)
+  const main = page.getByRole('main')
+  // Simulate reaching a control as soon as React inserts it, before the next
+  // paint. A delayed focus reset used to interrupt the next keystroke.
+  await main.evaluate((node) => {
+    const observer = new MutationObserver(() => {
+      const input = node.querySelector<HTMLInputElement>('input[type="search"]')
+      if (!input) return
+      observer.disconnect()
+      input.focus()
+    })
+    observer.observe(node, { childList: true, subtree: true })
+  })
+  await navigate(page, 'Evidence')
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+  const search = page.getByRole('searchbox')
+  await expect(search).toBeFocused()
+  await page.keyboard.type('export')
+  await expect(search).toHaveValue('export')
+})
