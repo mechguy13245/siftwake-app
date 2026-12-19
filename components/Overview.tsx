@@ -1,7 +1,10 @@
-import { ArrowRight, BookOpenCheck, Files, Radar, Users } from 'lucide-react'
+import { useId } from 'react'
+import { ArrowRight, BookOpenCheck, FlaskConical, Radar } from 'lucide-react'
 import type { Act, Snapshot } from '../lib/types'
 import { Discovery } from './Discovery'
-import { Badge } from './ui'
+import { Metrics } from './overview/Metrics'
+import { sameProduct } from './research'
+import { Badge, formatCount, initials } from './ui'
 import styles from './Overview.module.css'
 
 export function Overview({
@@ -26,115 +29,124 @@ export function Overview({
   openCompetitors?: () => void
   add: () => void
 }) {
+  const id = useId()
   const w = data.workspace
   const findings = w.analysis?.findings.length ?? 0
-  return (
-    <div className={styles.overview}>
-      {!w.demo ? (
-        <Discovery
-          data={data}
-          act={act}
-          busy={busy}
-          onSources={openSources}
-          onEvidence={openEvidence}
-          onCompetitors={openCompetitors}
-        />
-      ) : (
-        <>
-          <section className={styles.sample}>
-            <div>
-              <span className="eyebrow">Explore a sample workspace</span>
-              <h2>See how evidence becomes a decision.</h2>
-              <p>
-                This workspace contains fictional customer feedback. Explore its findings, sources and team
-                decisions.
-              </p>
+
+  if (w.demo) {
+    const showCompetitors = openCompetitors ?? openWatch
+    const records = (name: string) => w.evidence.filter((item) => sameProduct(item.product, name)).length
+    return (
+      <div className={styles.overview}>
+        <section className={styles.sample} aria-labelledby={id + '-sample'}>
+          <span className={styles.mark} aria-hidden>
+            {initials(w.product.name)}
+          </span>
+          <div className={styles.sampleText}>
+            <div className={styles.sampleTitle}>
+              <h2 id={id + '-sample'}>See how evidence becomes a decision.</h2>
+              <span className={styles.sampleTag}>
+                <FlaskConical size={12} aria-hidden /> Sample workspace
+              </span>
             </div>
-            <button className="btn primary" onClick={openReport}>
-              Open decision brief <ArrowRight size={16} />
-            </button>
-          </section>
-          <div className={styles.metrics}>
-            <button onClick={openWatch}>
-              <Users size={19} />
-              <strong>{w.product.competitors.length}</strong>
-              <span>Compared products</span>
-              <ArrowRight size={15} />
-            </button>
-            <button onClick={openEvidence}>
-              <Files size={19} />
-              <strong>{w.evidence.length}</strong>
-              <span>Customer records</span>
-              <ArrowRight size={15} />
-            </button>
-            <button onClick={openReport}>
-              <BookOpenCheck size={19} />
-              <strong>{findings}</strong>
-              <span>Research findings</span>
-              <ArrowRight size={15} />
+            <p>
+              {w.product.name} holds fictional customer feedback. Explore its findings, sources and team
+              decisions.
+            </p>
+          </div>
+          <button type="button" className="btn primary" onClick={openReport}>
+            Open decision brief <ArrowRight size={15} aria-hidden />
+          </button>
+        </section>
+        <Metrics
+          items={[
+            {
+              id: 'products',
+              value: w.product.competitors.length,
+              label: 'Compared products',
+              detail: w.product.competitors.map((competitor) => competitor.name).join(', '),
+              onSelect: showCompetitors,
+            },
+            {
+              id: 'records',
+              value: w.evidence.length,
+              label: 'Customer records',
+              detail: 'From ' + formatCount(w.sources.length, 'source'),
+              onSelect: openEvidence,
+            },
+            {
+              id: 'findings',
+              value: findings,
+              label: 'Research findings',
+              detail: w.decisions.length
+                ? formatCount(w.decisions.length, 'decision') + ' logged'
+                : 'In the decision brief',
+              onSelect: openReport,
+            },
+          ]}
+        />
+        <section className={styles.products} aria-labelledby={id + '-products'}>
+          <div className={styles.productsHeader}>
+            <h2 id={id + '-products'}>Products in this research</h2>
+            <button type="button" className={styles.more} onClick={showCompetitors}>
+              View competitors <ArrowRight size={13} aria-hidden />
             </button>
           </div>
-          <section className="panel">
-            <div className={styles.sectionHeading}>
-              <h2>Products in this research</h2>
-              <button className="text-action" onClick={openWatch}>
-                View watchlist <ArrowRight size={14} />
-              </button>
-            </div>
-            <div className={styles.products}>
-              {[w.product, ...w.product.competitors].map((p) => (
-                <div key={p.name}>
-                  <Badge name={p.name} />
-                  <span>
-                    <b>{p.name}</b>
-                    <small>{w.evidence.filter((e) => e.product === p.name).length} customer records</small>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        </>
-      )}
-      {!w.demo && (
-        <section className={styles.next}>
-          <span className={styles.nextIcon}>
-            {findings ? <BookOpenCheck size={21} /> : <Radar size={21} />}
-          </span>
-          <div>
-            <h2>
+          <ul className={styles.productList}>
+            {[w.product, ...w.product.competitors].map((product, index) => (
+              <li key={product.name}>
+                <Badge name={product.name} company={index === 0} />
+                <span>
+                  <b>{product.name}</b>
+                  <small>
+                    {index === 0 && 'Your product · '}
+                    {formatCount(records(product.name), 'customer record')}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    )
+  }
+
+  const briefReady = findings > 0 || w.evidence.length > 0 || data.user.role === 'reviewer'
+  return (
+    <div className={styles.overview}>
+      <Discovery data={data} act={act} busy={busy} onSources={openSources} onCompetitors={openCompetitors} />
+      <section className={styles.next} aria-labelledby={id + '-next'}>
+        <span className={styles.nextIcon} aria-hidden>
+          {findings ? <BookOpenCheck size={17} /> : <Radar size={17} />}
+        </span>
+        <div className={styles.nextText}>
+          <div className={styles.nextTitle}>
+            <h2 id={id + '-next'}>
               {findings
                 ? 'Bring customer evidence into the decision'
                 : w.setupRequired
                   ? 'Go deeper with customer research'
                   : 'What are your customers telling you?'}
             </h2>
-            <p>
-              {findings
-                ? `${findings} findings from ${w.evidence.length} customer records are ready in your decision brief.`
-                : w.setupRequired
-                  ? 'Add a market and research question when you are ready to analyze customer feedback.'
-                  : 'Add interviews, support conversations or reviews to build an evidence-backed decision.'}
-            </p>
+            {!findings && <span className={styles.optional}>Optional</span>}
           </div>
-          <button
-            className="btn"
-            onClick={
-              findings || w.evidence.length || data.user.role === 'reviewer'
-                ? openReport
-                : w.setupRequired
-                  ? openWatch
-                  : add
-            }
-          >
-            {findings || w.evidence.length || data.user.role === 'reviewer'
-              ? 'Open decision brief'
+          <p>
+            {findings
+              ? `${formatCount(findings, 'finding')} from ${formatCount(w.evidence.length, 'customer record')} are ready in your decision brief.`
               : w.setupRequired
-                ? 'Set up customer research'
-                : 'Add evidence'}
-            <ArrowRight size={15} />
-          </button>
-        </section>
-      )}
+                ? 'Add a market and research question when you are ready to analyze customer feedback.'
+                : 'Add interviews, support conversations or reviews to build an evidence-backed decision.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          onClick={briefReady ? openReport : w.setupRequired ? openWatch : add}
+        >
+          {briefReady ? 'Open decision brief' : w.setupRequired ? 'Set up customer research' : 'Add evidence'}
+          <ArrowRight size={15} aria-hidden />
+        </button>
+      </section>
     </div>
   )
 }

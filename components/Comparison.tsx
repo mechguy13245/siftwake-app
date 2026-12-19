@@ -312,7 +312,7 @@ export function Comparison({ data }: { data: Snapshot }) {
                   {names.map((name, i) => (
                     <th scope="col" key={name}>
                       {name}
-                      {i === 0 && <span>Yours</span>}
+                      {i === 0 && <span>Your product</span>}
                     </th>
                   ))}
                 </tr>

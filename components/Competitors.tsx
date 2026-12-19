@@ -1,16 +1,44 @@
 'use client'
+import { ArrowRight, Users2 } from 'lucide-react'
 import type { Act, Snapshot } from '../lib/types'
-import { Badge, formatCount } from './ui'
-import { SourceLink, domain, relationshipLabels, sameProduct } from './research'
+import { Empty } from './ui'
+import { Landscape } from './competitors/Landscape'
+import { Watchlist } from './competitors/Watchlist'
+import styles from './Competitors.module.css'
+
+function NoCompetitors({ canResearch, openOverview }: { canResearch: boolean; openOverview: () => void }) {
+  return (
+    <section className={'panel ' + styles.page}>
+      <Empty
+        icon={<Users2 size={24} aria-hidden />}
+        title="No competitors yet"
+        headingLevel={2}
+        body={
+          canResearch
+            ? 'Start with your website to get cited competitor suggestions and watch their pages for changes.'
+            : 'A workspace owner can find competitors from your website on the Overview.'
+        }
+      >
+        {canResearch && (
+          <button type="button" className="btn primary" onClick={openOverview}>
+            Find competitors from your website <ArrowRight size={15} aria-hidden />
+          </button>
+        )}
+      </Empty>
+    </section>
+  )
+}
 
 /**
- * Competitors page (#watchlist). Placeholder baseline; the full comparison and
- * profile experience replaces it. Customer-research focus and the customer
- * evidence comparison render below this component (Control, tab "watchlist").
+ * Competitors page (#watchlist): who you compete with, what they claim and what
+ * changed. Read-only: filtering and opening profiles never call `act`. The
+ * customer-research focus and feedback comparison render below (Control).
  */
 export function Competitors({
   data,
   openOverview,
+  openEvidence,
+  openSources,
 }: {
   data: Snapshot
   act: Act
@@ -21,40 +49,16 @@ export function Competitors({
   openSources: () => void
 }) {
   const w = data.workspace
-  const discovery = w.discovery
-  if (discovery)
+  if (w.discovery)
     return (
-      <section className="panel">
-        <h2>Competitors · {discovery.competitors.length}</h2>
-        <ul>
-          {discovery.competitors.map((c) => (
-            <li key={c.url}>
-              <SourceLink url={c.url}>{c.name}</SourceLink> · {relationshipLabels[c.relationship]} ·{' '}
-              {domain(c.url)} · {c.reason}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Landscape
+        data={data}
+        discovery={w.discovery}
+        openOverview={openOverview}
+        openEvidence={openEvidence}
+        openSources={openSources}
+      />
     )
-  if (!w.product.competitors.length)
-    return (
-      <section className="panel">
-        <h2>No competitors yet</h2>
-        <button className="btn primary" onClick={openOverview}>
-          Start with your website
-        </button>
-      </section>
-    )
-  return (
-    <section className="panel">
-      <h2>Competitors · {w.product.competitors.length}</h2>
-      {w.product.competitors.map((c) => (
-        <div key={c.name} className="row">
-          <Badge name={c.name} />
-          <b>{c.name}</b> {c.job} ·{' '}
-          {formatCount(w.evidence.filter((e) => sameProduct(e.product, c.name)).length, 'record')}
-        </div>
-      ))}
-    </section>
-  )
+  if (w.product.competitors.length) return <Watchlist data={data} openOverview={openOverview} />
+  return <NoCompetitors canResearch={!w.demo && data.user.role === 'owner'} openOverview={openOverview} />
 }

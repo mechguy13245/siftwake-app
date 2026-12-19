@@ -1,25 +1,33 @@
 .rehearsal {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 20px;
+  gap: 14px 16px;
+  padding: 18px 20px;
 }
-.rehearsal > div:first-child {
-  flex: 1 1 260px;
+.rehearsal-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #dfdbff;
+  border-radius: 11px;
+  background: var(--sw-mist);
+  color: var(--accent);
 }
-.rehearsal h3,
-.rehearsal p {
-  margin: 0;
+.rehearsal-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.rehearsal > div > h3 {
-  margin: 5px 0;
-  font-size: 16px;
+.rehearsal-copy h3 {
+  font-size: 14.5px;
+  font-weight: 620;
 }
-.rehearsal > div > p {
-  font-size: 13px;
+.rehearsal-copy p {
+  margin-top: 2px;
   color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 .rehearsal-form {
   text-align: left;
@@ -28,17 +36,17 @@
 }
 .rehearsal-check {
   display: flex;
-  gap: 10px;
   align-items: flex-start;
-  cursor: pointer;
+  gap: 10px;
   font-size: 13px;
+  cursor: pointer;
 }
 .rehearsal-check input {
   flex: none;
   width: 16px;
   height: 16px;
-  accent-color: var(--accent);
   margin: 2px 0;
+  accent-color: var(--accent);
 }
 .rehearsal-list {
   border: 1px solid var(--line);
@@ -53,8 +61,8 @@
 .rehearsal-check small,
 .rehearsal-check strong {
   display: block;
-  font-size: 12px;
   color: var(--muted);
+  font-size: 12px;
 }
 .rehearsal-check strong {
   margin-top: 3px;
@@ -63,9 +71,19 @@
 .rehearsal-preview {
   display: grid;
   gap: 6px;
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 14px;
-  background: var(--paper);
+  background: var(--soft);
   color: var(--ink);
+  font-size: 13px;
+}
+@container (max-width: 520px) {
+  .rehearsal {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 16px;
+  }
+  .rehearsal > .btn {
+    grid-column: 1 / -1;
+  }
 }

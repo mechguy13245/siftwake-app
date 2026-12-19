@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Activity, Clock3, Database, History } from 'lucide-react'
+import { Activity, ChevronDown, Clock3, Database, History } from 'lucide-react'
 import type { ResearchRun, Snapshot } from '@/lib/types'
 import { Chip, formatCount, formatDate, Modal } from './ui'
 import './evaluations.css'
@@ -17,24 +17,33 @@ const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFracti
 const elapsed = (ms: number) =>
   ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms > 0 && ms < 1 ? '<1 ms' : Math.round(ms) + ' ms'
 
-function RunSummary({ run }: { run: ResearchRun }) {
+/** Outcome of one evidence analysis run, shown in the summary and the trace history. */
+function verdict(run: ResearchRun) {
   const passed = run.status === 'ok' && run.validation === 1
+  return {
+    passed,
+    label: passed
+      ? 'Validation passed · data checks'
+      : run.status === 'error'
+        ? 'Analysis failed'
+        : 'Validation failed',
+  }
+}
+
+function Verdict({ run }: { run: ResearchRun }) {
+  const { passed, label } = verdict(run)
+  return <Chip label={label} tone={passed ? 'positive' : 'negative'} />
+}
+
+function RunSummary({ run }: { run: ResearchRun }) {
+  const { passed } = verdict(run)
   return (
     <div className="eval-summary">
       <div className="section-row">
         <span>
           {formatCount(run.records, 'record')} · {formatCount(run.findings, 'finding')}
         </span>
-        <Chip
-          label={
-            passed
-              ? 'Validation passed · data checks'
-              : run.status === 'error'
-                ? 'Analysis failed'
-                : 'Validation failed'
-          }
-          tone={passed ? 'positive' : 'negative'}
-        />
+        <Verdict run={run} />
       </div>
       <dl className="eval-metrics">
         <div>
@@ -129,111 +138,141 @@ export function Evaluations({ diagnostics, sample }: { diagnostics: Diagnostics;
         : diagnostics.supabase
           ? 'Workspace fallback'
           : 'Workspace'
+  const services = [
+    { icon: Activity, name: 'Mastra Cloud', value: diagnostics.mastra ? 'Configured' : 'Not configured' },
+    { icon: Activity, name: 'Mastra Gateway', value: diagnostics.gateway ? 'Configured' : 'Not configured' },
+    { icon: Database, name: 'Trace history', value: history },
+    { icon: Clock3, name: 'Scheduler', value: schedulers[diagnostics.scheduler] },
+  ]
   return (
-    <section className="panel ctrl-panel eval-panel" aria-labelledby="evaluation-title">
-      <div className="ctrl-top">
-        <h2 id="evaluation-title">AI evaluations</h2>
-        {latest && (
-          <button type="button" className="btn small" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            <History size={15} /> Trace history
-          </button>
-        )}
-      </div>
-      <div className="ctrl-body">
-        <section className="eval-discovery" aria-labelledby="discovery-evaluation-title">
-          <h3 id="discovery-evaluation-title">Website discovery and monitoring</h3>
-          {diagnostics.discoveryRuns?.length ? (
-            <>
-              <p className="footnote">
-                Latest 20 runs. Source checks verify grounding, not whether a competitor is the best match for
-                your business.
-              </p>
-              {diagnostics.discoveryRuns.map((run, index) => (
-                <details key={run.traceId} className="eval-discovery-run" open={index === 0 || undefined}>
-                  <summary>
-                    {run.operation === 'discovery' ? 'Competitor search' : 'Website monitoring'} ·{' '}
-                    {formatDate(run.startedAt, true, true)} · {run.status} · {elapsed(run.durationMs)}
-                  </summary>
-                  <div className="stack">
-                    {run.failureCode && (
-                      <p>
-                        Reason: <code>{run.failureCode}</code>
-                        {run.failureStage && (
-                          <>
-                            {' '}
-                            · Stage: <code>{run.failureStage}</code>
-                          </>
+    <section className="eval-panel" aria-labelledby="evaluation-title">
+      <details className="ctrl-disclosure">
+        <summary>
+          <span className="ctrl-disclosure-label">
+            <b id="evaluation-title">AI evaluations</b>
+            <small>
+              {latest
+                ? 'Latest analysis ' + formatDate(latest.at, true, true)
+                : diagnostics.discoveryRuns?.length
+                  ? formatCount(diagnostics.discoveryRuns.length, 'website research run')
+                  : 'No runs recorded yet'}
+            </small>
+          </span>
+          <span className="eval-summary-end">
+            {latest && <Verdict run={latest} />}
+            <ChevronDown className="ctrl-chevron" size={16} aria-hidden />
+          </span>
+        </summary>
+        <div className="eval-body">
+          <section className="eval-section" aria-labelledby="discovery-evaluation-title">
+            <h3 id="discovery-evaluation-title">Website discovery and monitoring</h3>
+            {diagnostics.discoveryRuns?.length ? (
+              <>
+                <p className="footnote">
+                  Latest 20 runs. Source checks verify grounding, not whether a competitor is the best match
+                  for your business.
+                </p>
+                <div className="eval-runs">
+                  {diagnostics.discoveryRuns.map((run, index) => (
+                    <details key={run.traceId} className="eval-discovery-run" open={index === 0 || undefined}>
+                      <summary>
+                        <span>
+                          {run.operation === 'discovery' ? 'Competitor search' : 'Website monitoring'} ·{' '}
+                          {formatDate(run.startedAt, true, true)} · {run.status} · {elapsed(run.durationMs)}
+                        </span>
+                        <ChevronDown className="ctrl-chevron" size={14} aria-hidden />
+                      </summary>
+                      <div className="stack">
+                        {run.failureCode && (
+                          <p>
+                            Reason: <code>{run.failureCode}</code>
+                            {run.failureStage && (
+                              <>
+                                {' '}
+                                · Stage: <code>{run.failureStage}</code>
+                              </>
+                            )}
+                          </p>
                         )}
-                      </p>
-                    )}
-                    <ul>
-                      {run.stages.map((stage, i) => (
-                        <li key={stage.stage + i}>
-                          {stage.stage.replaceAll('_', ' ')}: {stage.status} · {elapsed(stage.durationMs)}
-                          {stage.metrics.acceptedCount !== undefined && (
-                            <> · {stage.metrics.acceptedCount} accepted competitors</>
-                          )}
-                          {stage.metrics.rejectedCount ? (
-                            <> · {stage.metrics.rejectedCount} unsupported details omitted</>
-                          ) : null}
-                          {stage.metrics.failedPageCount ? (
-                            <> · {stage.metrics.failedPageCount} unreadable pages</>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                    <p>
-                      {exportLabels[run.exportState]} · <code>{run.traceId}</code>
-                    </p>
-                    {run.exportState === 'flushed' && (
-                      <p className="footnote">Use this ID in Mastra to confirm receipt.</p>
-                    )}
-                  </div>
-                </details>
-              ))}
-            </>
-          ) : (
-            <p>No website research has run in this workspace yet.</p>
-          )}
-        </section>
-        <h3>Evidence analysis</h3>
-        {latest ? (
-          <>
-            <div className="eval-caption">
-              Latest run · {formatDate(latest.at, true, true)}
-              {sample && ' · Sample data'}
-            </div>
-            <RunSummary run={latest} />
-            {latest.exportState === 'failed' && (
-              <p className="eval-error">Mastra export failed for this run. Check the server configuration.</p>
+                        <ul>
+                          {run.stages.map((stage, i) => (
+                            <li key={stage.stage + i}>
+                              {stage.stage.replaceAll('_', ' ')}: {stage.status} · {elapsed(stage.durationMs)}
+                              {stage.metrics.acceptedCount !== undefined && (
+                                <> · {stage.metrics.acceptedCount} accepted competitors</>
+                              )}
+                              {stage.metrics.rejectedCount ? (
+                                <> · {stage.metrics.rejectedCount} unsupported details omitted</>
+                              ) : null}
+                              {stage.metrics.failedPageCount ? (
+                                <> · {stage.metrics.failedPageCount} unreadable pages</>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                        <p>
+                          {exportLabels[run.exportState]} · <code>{run.traceId}</code>
+                        </p>
+                        {run.exportState === 'flushed' && (
+                          <p className="footnote">Use this ID in Mastra to confirm receipt.</p>
+                        )}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="eval-empty">No website research has run in this workspace yet.</p>
             )}
-          </>
-        ) : (
-          <p>
-            {diagnostics.history === 'unavailable'
-              ? 'Trace history is unavailable. Check the storage connection.'
-              : 'Run an analysis from the decision brief to see validation results and stage timing.'}
-          </p>
-        )}
-      </div>
-      <div className="eval-services">
-        <span>
-          <Activity size={14} />
-          Mastra Cloud <strong>{diagnostics.mastra ? 'Configured' : 'Not configured'}</strong>
-        </span>
-        <span>
-          <Activity size={14} />
-          Mastra Gateway <strong>{diagnostics.gateway ? 'Configured' : 'Not configured'}</strong>
-        </span>
-        <span>
-          <Database size={14} />
-          Trace history <strong>{history}</strong>
-        </span>
-        <span>
-          <Clock3 size={14} />
-          Scheduler <strong>{schedulers[diagnostics.scheduler]}</strong>
-        </span>
-      </div>
+          </section>
+          <section className="eval-section" aria-labelledby="analysis-evaluation-title">
+            <div className="section-row">
+              <h3 id="analysis-evaluation-title">Evidence analysis</h3>
+              {latest && (
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpen(true)}
+                >
+                  <History size={15} aria-hidden /> Trace history
+                </button>
+              )}
+            </div>
+            {latest ? (
+              <>
+                <div className="eval-caption">
+                  Latest run · {formatDate(latest.at, true, true)}
+                  {sample && ' · Sample data'}
+                </div>
+                <RunSummary run={latest} />
+                {latest.exportState === 'failed' && (
+                  <p className="eval-error">
+                    Mastra export failed for this run. Check the server configuration.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="eval-empty">
+                {diagnostics.history === 'unavailable'
+                  ? 'Trace history is unavailable. Check the storage connection.'
+                  : 'Run an analysis from the decision brief to see validation results and stage timing.'}
+              </p>
+            )}
+          </section>
+          <dl className="eval-services">
+            {services.map(({ icon: Icon, name, value }) => (
+              <div key={name}>
+                <dt>
+                  <Icon size={14} aria-hidden />
+                  {name}
+                </dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </details>
       {open && latest && <TraceHistory runs={runs} close={() => setOpen(false)} />}
     </section>
   )

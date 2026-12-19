@@ -235,7 +235,7 @@ export function ingest(
           rowNumber +
           (known
             ? ' requires a first-party product for observed events.'
-            : ' needs a product from the watchlist.'),
+            : ' needs your product or a competitor in your research focus.'),
       )
       continue
     }

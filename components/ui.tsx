@@ -67,6 +67,7 @@ export function Modal({
   overline,
   close,
   wide = false,
+  sheet = false,
   tabs,
   children,
   busy = false,
@@ -75,6 +76,8 @@ export function Modal({
   overline?: string
   close: () => void
   wide?: boolean
+  /** Full-height side sheet on the dark navigation surface. */
+  sheet?: boolean
   tabs?: ReactNode
   children: ReactNode
   busy?: boolean
@@ -88,11 +91,12 @@ export function Modal({
     d.querySelector<HTMLElement>('[data-first]')?.focus()
     return () => d.close()
   }, [])
+  const variant = sheet ? ' sheet' : tabs ? ' wide finding-dialog' : wide ? ' wide' : ''
   return (
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={tabs ? 'dialog wide finding-dialog' : wide ? 'dialog wide' : 'dialog'}
+      className={'dialog' + variant}
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) close()
@@ -117,7 +121,7 @@ export function Modal({
             aria-label="Close dialog"
             onClick={close}
           >
-            <X size={19} />
+            <X size={18} />
           </button>
         </div>
         {tabs}
@@ -131,16 +135,20 @@ export function Empty({
   title,
   body,
   children,
+  headingLevel = 3,
 }: {
   icon: ReactNode
   title: string
   body: string
   children?: ReactNode
+  /** Use 2 when the empty state is the first section heading below the page h1. */
+  headingLevel?: 2 | 3
 }) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return (
     <div className="empty">
       <div className="empty-icon">{icon}</div>
-      <h3>{title}</h3>
+      <Heading>{title}</Heading>
       <p>{body}</p>
       {children}
     </div>

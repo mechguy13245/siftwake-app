@@ -201,7 +201,7 @@ function changeSource(w: State, p: Record<string, unknown>) {
     expect(w.sources.length < 21, 'A workspace supports up to 20 feeds.')
     expect(
       [w.product.name, ...w.product.competitors.map((c) => c.name)].includes(v.product),
-      'Choose a product from the watchlist.',
+      'Choose your product or a competitor in your research focus.',
     )
     expect(
       !['apple', 'play'].includes(v.provider) || v.product === w.product.name,
@@ -339,7 +339,7 @@ export async function execute(user: Identity, p: Params) {
     expect(
       !w.setupRequired ||
         ['product', 'invite', 'revoke', 'discover', 'discoveryRefresh', 'discoveryMonitor'].includes(action),
-      'Set up the product, research question and market in Watchlist first.',
+      'Set up customer research first: add the market and research question in Customer evidence.',
     )
     if (needsPurge(w) || windowChanged(w)) {
       purge(w)
@@ -413,10 +413,10 @@ export async function execute(user: Identity, p: Params) {
           w.evidence.every((e) => names.includes(e.product)),
           'Remove retained evidence for that competitor before renaming or removing it.',
         )
+        message = w.setupRequired ? 'Customer research is set up.' : 'Research focus saved.'
         w.product = next
         delete w.setupRequired
         recompute = true
-        message = 'Watchlist saved.'
         break
       }
       case 'policy':

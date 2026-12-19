@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { checkpointDay, checkpoints } from '../lib/checkpoints'
 import type { Decision, DecisionRecord, Evidence, Finding } from '../lib/types'
+import { actionIcons, shortDate } from './analysisView'
 import { Modal, Empty, Chip, actions, iso, formatDate, formatCount, ErrorText } from './ui'
 import { EvidenceList, type EvidenceProps } from './Evidence'
 
@@ -35,8 +36,8 @@ function decisionTiming(d: Decision) {
   if (!schedule.length)
     return d.status === 'planned' && d.due
       ? (d.action === 'watch' ? 'Check in ' : d.action === 'interview' ? 'Interview by ' : 'Due ') +
-          formatDate(d.due)
-      : formatDate(d.createdAt)
+          shortDate(d.due)
+      : 'Logged ' + shortDate(d.createdAt)
   const next = schedule.find((c) => !c.done && !c.missed)
   const missed = schedule.find((c) => c.missed)
   if (!next && !missed) return 'Follow-ups complete'
@@ -46,11 +47,36 @@ function decisionTiming(d: Decision) {
       ? 'Day ' +
         next.day +
         (next.due ? ' due · ' : ' scheduled · ') +
-        formatDate(new Date(next.when).toISOString())
+        shortDate(new Date(next.when).toISOString())
       : 'Day 30 complete',
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+// Lifecycle steps for plans: decided, then shipped (tests only), then a recorded result.
+function stages(d: Decision) {
+  if (d.status === 'invalidated' || d.action === 'hold' || d.action === 'dismiss') return []
+  const result = d.reviews?.at(-1)
+  return [
+    { label: 'Decided · ' + shortDate(d.createdAt), done: true },
+    ...(d.action === 'test'
+      ? [
+          {
+            label: d.shippedAt ? 'Shipped · ' + shortDate(d.shippedAt) : 'Not shipped',
+            done: !!d.shippedAt,
+          },
+        ]
+      : []),
+    {
+      label: result
+        ? (d.action === 'test' ? 'Outcome · ' : 'Check-in · ') + shortDate(result.date)
+        : d.action === 'test'
+          ? 'No outcome yet'
+          : 'No check-in yet',
+      done: !!result,
+    },
+  ]
 }
 
 function outcomeLabel(d: DecisionRecord, date: string) {
@@ -278,6 +304,7 @@ export function Decisions({
   const list = w.decisions
     .filter((d) => state === 'all' || displayStatus(d) === state)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const themes = new Map(w.analysis?.findings.map((f) => [f.id, f.theme]))
   if (!w.decisions.length)
     return (
       <section className="panel">
@@ -290,6 +317,23 @@ export function Decisions({
               : 'Start with customer feedback. Your decision brief will help you choose what to test, investigate or watch.'
           }
         >
+          <ol className="research-steps">
+            <li>
+              <BookOpenCheck size={17} />
+              <b>Log a decision</b>
+              <span>Test, interview, watch or hold</span>
+            </li>
+            <li>
+              <Rocket size={17} />
+              <b>Ship the test</b>
+              <span>Day 7 and day 30 follow-ups start</span>
+            </li>
+            <li>
+              <TimerReset size={17} />
+              <b>Record the outcome</b>
+              <span>Results stay with the evidence</span>
+            </li>
+          </ol>
           <button className="btn primary" onClick={goBrief}>
             Open brief <ArrowRight size={15} />
           </button>
@@ -297,9 +341,12 @@ export function Decisions({
       </section>
     )
   return (
-    <section className="panel">
+    <section className="panel decision-log">
       <div className="section-row panel-top">
-        <h2>Decision log</h2>
+        <div className="row">
+          <h2>Decision log</h2>
+          <span className="count">{list.length}</span>
+        </div>
         <select
           className="compact"
           aria-label="Decision status"
@@ -315,31 +362,58 @@ export function Decisions({
         </select>
       </div>
       {list.length ? (
-        list.map((d) => (
-          <button key={d.id} className="decision-row" onClick={() => open(d)}>
-            <span className="decision-leading">
-              <ListChecks size={20} />
-            </span>
-            <span className="decision-main">
-              <b>{d.title}</b>
-              <span>
-                {[decisionActions[d.action], d.owner || d.reviewer, decisionTiming(d)]
-                  .filter(Boolean)
-                  .join(' · ')}
-                {d.evidenceChanges?.length ? ' · Evidence updated' : ''}
-                {d.corrections?.length ? ' · Corrected' : ''}
-              </span>
-            </span>
-            <Chip {...statuses[displayStatus(d)]} />
-            <ChevronRight size={16} />
-          </button>
-        ))
+        <>
+          <div className="decision-head" aria-hidden>
+            <span>Decision</span>
+            <span>Owner</span>
+            <span>Timing</span>
+            <span>Status</span>
+          </div>
+          {list.map((d) => {
+            const Icon = actionIcons[d.action]
+            const steps = stages(d)
+            return (
+              <button key={d.id} className="decision-row" onClick={() => open(d)}>
+                <span className="decision-leading" data-action={d.action}>
+                  <Icon size={17} />
+                </span>
+                <span className="decision-main">
+                  <b>{d.title}</b>
+                  <span className="decision-meta">
+                    {decisionActions[d.action]} · {themes.get(d.findingId) ?? 'Not in the current brief'}
+                    {!!d.evidenceChanges?.length && <span className="decision-flag">Evidence updated</span>}
+                    {!!d.corrections?.length && <span className="decision-flag">Corrected</span>}
+                  </span>
+                </span>
+                <span className="decision-when">
+                  <span className="decision-owner">{d.owner || d.reviewer}</span>
+                  <span className="decision-timing">{decisionTiming(d)}</span>
+                </span>
+                <span className="decision-state">
+                  {!!steps.length && (
+                    <span
+                      className="decision-stages"
+                      aria-hidden
+                      title={steps.map((step) => step.label).join(' → ')}
+                    >
+                      {steps.map((step, i) => (
+                        <i key={i} data-done={step.done || undefined} />
+                      ))}
+                    </span>
+                  )}
+                  <Chip {...statuses[displayStatus(d)]} />
+                </span>
+                <ChevronRight size={16} />
+              </button>
+            )
+          })}
+        </>
       ) : (
-        <Empty
-          title="Nothing here yet"
-          body="Change the status to see more decisions."
-          icon={<ListChecks />}
-        />
+        <Empty title="Nothing here yet" body="No decisions have this status." icon={<ListChecks />}>
+          <button className="btn" onClick={() => setState('all')}>
+            Show all decisions
+          </button>
+        </Empty>
       )}
     </section>
   )
@@ -460,6 +534,8 @@ export function DecisionDetail({
   const rows = index.getRows(d.evidenceIds)
   const finding = data.workspace.analysis?.findings.find((f) => f.id === d.findingId)
   const checkin = phase === 'checkin'
+  const steps = stages(d)
+  const goal = checkin ? d.test : d.metric
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -497,8 +573,20 @@ export function DecisionDetail({
     >
       {phase === 'detail' ? (
         <div className="stack">
-          <div className="muted">
-            Logged by {d.reviewer} on {formatDate(d.createdAt)}
+          <div className="decision-summary">
+            {!!steps.length && (
+              <ol className="decision-steps">
+                {steps.map((step, i) => (
+                  <li key={i} data-done={step.done || undefined}>
+                    {step.label}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p>
+              {finding ? finding.theme : 'Not in the current brief'} · Logged by {d.reviewer} on{' '}
+              {formatDate(d.createdAt)}
+            </p>
           </div>
           {invalidated && (
             <ErrorText message="Supporting evidence changed or was removed. The original plan, reason and results were cleared to protect source content." />
@@ -529,8 +617,6 @@ export function DecisionDetail({
             ) : (
               !finding && <p className="muted">The current brief has no matching finding.</p>
             ))}
-          {!invalidated && <DecisionValues decision={d} />}
-          {canReadout && <Checkpoints decision={d} />}
           {canReview && (
             <div className="row">
               {canShip && (
@@ -553,6 +639,8 @@ export function DecisionDetail({
               </button>
             </div>
           )}
+          {canReadout && <Checkpoints decision={d} />}
+          {!invalidated && <DecisionValues decision={d} />}
           <Reviews decision={d} />
           {!!d.corrections?.length && (
             <details className="extra">
@@ -600,7 +688,12 @@ export function DecisionDetail({
               </>
             ) : (
               <>
-                <p className="muted">{checkin ? d.test : d.metric}</p>
+                {goal && (
+                  <div className="decision-context">
+                    <b>{checkin ? planLabel[d.action] : 'Success metric'}</b>
+                    <p>{goal}</p>
+                  </div>
+                )}
                 {!checkin && d.shippedAt && !checkpointDay(d.shippedAt, Date.now()) && (
                   <p className="footnote">
                     Early outcomes stay in the log. Both follow-ups will still be scheduled.

@@ -1,0 +1,70 @@
+import type { Evidence, Workspace } from '../../lib/types'
+import type { DiscoveredCompetitor, Discovery, SiteChange, SiteObservation } from '../../lib/discovery/types'
+import { formatDate } from '../ui'
+import { sameProduct } from '../research'
+
+export type RelationshipFilter = 'all' | DiscoveredCompetitor['relationship']
+type CheckState = 'checked' | 'unavailable' | 'pending'
+
+/** One product in the website comparison: your product or a discovered competitor. */
+export type ProductRow = {
+  key: string
+  name: string
+  url: string
+  /** Absent for your own product. */
+  competitor?: DiscoveredCompetitor
+  /** Newest first. */
+  observations: SiteObservation[]
+  /** Newest first. */
+  changes: SiteChange[]
+  /** Customer records for this product, newest first. */
+  records: Evidence[]
+}
+
+const newestFirst = (a: string, b: string) => b.localeCompare(a)
+
+export function recordsFor(evidence: Evidence[], ...names: string[]) {
+  return evidence
+    .filter((e) => names.some((name) => sameProduct(e.product, name)))
+    .sort((a, b) => newestFirst(a.date, b.date))
+}
+
+export function productRows(w: Workspace, d: Discovery): ProductRow[] {
+  const row = (name: string, url: string, competitor?: DiscoveredCompetitor): ProductRow => ({
+    key: competitor ? 'competitor:' + competitor.url + ':' + competitor.name : 'own',
+    name,
+    url,
+    competitor,
+    observations: d.observations
+      .filter((o) => sameProduct(o.product, name))
+      .sort((a, b) => newestFirst(a.observedAt, b.observedAt)),
+    changes: d.changes
+      .filter((c) => sameProduct(c.product, name))
+      .sort((a, b) => newestFirst(a.detectedAt, b.detectedAt)),
+    // Customer records for your product use the workspace product name.
+    records: competitor ? recordsFor(w.evidence, name) : recordsFor(w.evidence, name, w.product.name),
+  })
+  // Direct competitors first; the research order is kept within each group.
+  const ordered = [...d.competitors].sort(
+    (a, b) => Number(a.relationship !== 'direct') - Number(b.relationship !== 'direct'),
+  )
+  return [row(d.profile.name, d.profile.url), ...ordered.map((c) => row(c.name, c.url, c))]
+}
+
+export const ofKind = (row: ProductRow, kind: SiteObservation['kind']) =>
+  row.observations.filter((o) => o.kind === kind)
+
+/** Failed reads win over an earlier successful check: they never count as a fresh check. */
+export const checkState = (c: DiscoveredCompetitor): CheckState =>
+  c.error ? 'unavailable' : c.checkedAt ? 'checked' : 'pending'
+
+export const checkLabels: Record<CheckState, string> = {
+  checked: 'Checked',
+  unavailable: 'Page unavailable',
+  pending: 'Not yet checked',
+}
+
+/** Compact date for dense layouts; the year appears only when it is not the current one. */
+export function shortDate(value: string) {
+  return formatDate(value, new Date(value).getUTCFullYear() !== new Date().getUTCFullYear())
+}

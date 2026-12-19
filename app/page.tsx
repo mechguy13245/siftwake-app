@@ -1,11 +1,12 @@
 'use client'
-import { useEffect, useLayoutEffect, useState, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useState, useMemo, useRef } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
   BookOpenCheck,
   Check,
   CheckCircle2,
+  ChevronRight,
   ChevronsUpDown,
   Database,
   Download,
@@ -59,6 +60,11 @@ const nav = {
 }
 type Tab = keyof typeof nav
 const order = Object.keys(nav) as Tab[]
+const groups: { label: string; tabs: Tab[] }[] = [
+  { label: 'Competitor intelligence', tabs: ['brief', 'watchlist'] },
+  { label: 'Customer research', tabs: ['report', 'evidence', 'decisions'] },
+  { label: 'Workspace', tabs: ['sources', 'settings', 'pricing'] },
+]
 function currentTab() {
   const id = location.hash.slice(1).split('?')[0] as Tab
   return order.includes(id) ? id : 'brief'
@@ -332,15 +338,16 @@ export default function Page() {
       <main className="gate">
         <Brand />
         {problem ? (
-          <>
+          <div className="gate-panel">
             <ErrorText message={problem} />
             <button className="btn" onClick={() => location.reload()}>
+              <RefreshCw size={15} />
               Retry
             </button>
-          </>
+          </div>
         ) : (
-          <span className="row muted" role="status">
-            <LoaderCircle size={15} className="spin" /> Opening research workspace…
+          <span className="gate-status" role="status">
+            <LoaderCircle size={16} className="spin" /> Opening research workspace…
           </span>
         )}
       </main>
@@ -474,6 +481,10 @@ function Studio({
     setPanel(undefined)
     setDialogError('')
   }
+  const openCreate = () => {
+    setDialogError('')
+    setPanel('create')
+  }
   // Move focus in the navigation commit. A later animation frame can steal
   // it from a control the user has already reached on the new screen.
   const focusMain = useRef(false)
@@ -547,15 +558,20 @@ function Studio({
     }
   }
   const subtitle = {
-    brief: 'Your competitors, product insights and website updates.',
+    brief: 'Competitors, product insights and website changes.',
     report: p.question || 'Turn customer feedback into your next product decision.',
-    evidence: 'Original customer feedback and the observations behind each finding.',
-    decisions: 'Track what you chose, what shipped and what happened next.',
+    evidence: w.setupRequired
+      ? 'Choose a market and research question before importing feedback.'
+      : 'Customer feedback and the observations behind each finding.',
+    decisions: 'What you chose, what shipped and what happened next.',
     watchlist: 'Who you compete with, what they offer and what changed.',
-    sources: 'See what is monitored and connect customer feedback.',
-    settings: 'Manage access to this research workspace.',
+    sources: 'Website monitoring and customer feedback feeds.',
+    settings: 'Workspace details, access and advanced tools.',
     pricing: 'Monthly plans for founders, product teams and app studios.',
   }[tab]
+  // The website-research dashboard already names the product, so its header stays minimal.
+  const compactHeader = tab === 'brief' && !!w.discovery
+  const group = groups.find((g) => g.tabs.includes(tab))?.label
   function navItem(key: Tab) {
     const item = nav[key],
       Icon = item.icon
@@ -598,12 +614,12 @@ function Studio({
           <ChevronsUpDown size={15} />
         </button>
         <nav className="nav-list" aria-label="Studio">
-          <div className="eyebrow">Competitor intelligence</div>
-          {(['brief', 'watchlist'] as Tab[]).map(navItem)}
-          <div className="eyebrow">Customer research</div>
-          {(['report', 'evidence', 'decisions'] as Tab[]).map(navItem)}
-          <div className="eyebrow">Workspace</div>
-          {(['sources', 'settings', 'pricing'] as Tab[]).map(navItem)}
+          {groups.map(({ label, tabs }) => (
+            <Fragment key={label}>
+              <div className="eyebrow">{label}</div>
+              {tabs.map(navItem)}
+            </Fragment>
+          ))}
           {owner && (
             <button
               className="nav-item"
@@ -623,7 +639,7 @@ function Studio({
               </span>
               <p>Fictional feedback for testing the studio.</p>
               {owner && (
-                <button className="text-action" onClick={() => setPanel('create')}>
+                <button className="text-action" onClick={openCreate}>
                   <Plus size={14} /> New workspace
                 </button>
               )}
@@ -664,38 +680,35 @@ function Studio({
         <Brand inverse />
         {sidebar()}
       </aside>
-      <div className="mobile-nav">
+      <header className="mobile-nav">
         <button
-          className="btn icon"
+          className="btn icon quiet"
           aria-label="Open navigation"
           aria-expanded={panel === 'menu'}
           aria-haspopup="dialog"
           onClick={() => setPanel('menu')}
         >
-          <Menu size={18} />
+          <Menu size={20} />
         </button>
         <Brand />
-        <button
-          className="mobile-switch"
-          aria-label={'Switch workspace, ' + p.name + (w.demo ? ' · Sample' : '')}
-          aria-haspopup="dialog"
-          onClick={() => setPanel('switch')}
-        >
-          <span>
-            {p.name}
-            {w.demo ? ' · Sample' : ''}
-          </span>{' '}
+        <button className="mobile-switch" aria-haspopup="dialog" onClick={() => setPanel('switch')}>
+          <span className="sr-only">Switch workspace, </span>
+          <Badge name={p.name} company />
+          <span>{p.name}</span>
+          {w.demo && <Chip label="Sample" />}
           <ChevronsUpDown size={14} />
         </button>
-      </div>
+      </header>
       <main id="main-content" tabIndex={-1} className="main">
         <div className="content">
-          <header className="content-header">
+          <header className={compactHeader ? 'content-header compact' : 'content-header'}>
             <div className="heading">
-              {tab !== 'brief' && (
+              {!compactHeader && (
                 <div className="page-context">
-                  {p.name}
-                  {w.demo && ' · Sample workspace'}
+                  <b>{p.name}</b>
+                  {w.demo && <span>· Sample workspace</span>}
+                  <ChevronRight size={13} />
+                  <span>{group}</span>
                 </div>
               )}
               <div className="row">
@@ -707,7 +720,7 @@ function Studio({
                   />
                 )}
               </div>
-              <p>{subtitle}</p>
+              {!compactHeader && <p>{subtitle}</p>}
             </div>
             {tab === 'report' && !!w.evidence.length && (
               <div className="row toolbar">
@@ -881,7 +894,7 @@ function Studio({
         </div>
       </main>
       {panel === 'menu' && (
-        <Modal title="Navigation" close={close}>
+        <Modal title="Navigation" close={close} sheet>
           <div className="mobile-menu">{sidebar()}</div>
         </Modal>
       )}
@@ -892,17 +905,19 @@ function Studio({
           busy={busy}
           error={dialogError}
           select={(id) => confirm('select', { id })}
+          create={openCreate}
         />
       )}
       {panel === 'switch' && (
         <Modal title="Switch workspace" close={close} busy={busy}>
           <div className="stack">
-            <div>
+            <div className="switch-list">
               {data.workspaces.map((ws) => (
                 <button
                   disabled={busy}
                   key={ws.id}
                   className="switch-row"
+                  aria-current={ws.id === w.id || undefined}
                   onClick={() => (ws.id === w.id ? close() : confirm('select', { id: ws.id }))}
                 >
                   <Badge name={ws.name} />
@@ -914,16 +929,12 @@ function Studio({
             </div>
             <ErrorText message={dialogError} />
             {owner && (
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setDialogError('')
-                  setPanel('create')
-                }}
-              >
-                <Plus size={16} />
-                New workspace
-              </button>
+              <div className="switch-actions">
+                <button className="btn primary" onClick={openCreate}>
+                  <Plus size={16} />
+                  New workspace
+                </button>
+              </div>
             )}
           </div>
         </Modal>
