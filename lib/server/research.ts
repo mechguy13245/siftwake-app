@@ -173,6 +173,7 @@ export function ingest(
   errors: string[] = [],
   deletedIds: string[] = [],
   editing?: string,
+  rowNumbers?: number[],
 ): Run {
   expect(s.enabled && s.expires >= date(), 'Source is paused or expired.')
   const run: Run = {
@@ -200,13 +201,14 @@ export function ingest(
   const seen = new Map(sameSource.map((e) => [fingerprint(e), e.id]))
   for (const [i, raw] of rows.entries()) {
     const row = normalize(raw)
+    const rowNumber = rowNumbers?.[i] ?? i + 1
     const known = [w.product.name, ...w.product.competitors.map((c) => c.name)].find(
       (n) => n.toLowerCase() === row.product.toLowerCase(),
     )
     if (!known || (row.kind === 'event' && known !== w.product.name)) {
       run.errors.push(
         'Row ' +
-          (i + 1) +
+          rowNumber +
           (known
             ? ' requires a first-party product for observed events.'
             : ' needs a product from the watchlist.'),
@@ -235,7 +237,7 @@ export function ingest(
       continue
     }
     if (!old && records.size >= 1500) {
-      run.errors.push('Row ' + (i + 1) + ' exceeds the 1,500 record limit. Reduce the retention window.')
+      run.errors.push('Row ' + rowNumber + ' exceeds the 1,500 record limit. Reduce the retention window.')
       continue
     }
     const importedAt = old?.importedAt || run.at
@@ -338,7 +340,8 @@ export function decide(w: State, raw: unknown, reviewer: string) {
   const f = w.analysis!.findings.find((f) => f.id === p.findingId)
   expect(f, 'Finding unavailable.', 404)
   const freeze = p.actionTaken === 'dismiss' || p.actionTaken === 'hold'
-  if (!freeze) expect(p.owner && p.due, 'Choose an owner and due date.')
+  if (freeze) expect(p.notes, 'Enter a reason for this decision.')
+  else expect(p.owner && p.due, 'Choose an owner and due date.')
   const d: Decision = {
     id: randomUUID(),
     title: f.title,
@@ -386,6 +389,7 @@ export function advance(w: State, p: Record<string, unknown>) {
       : item.denominator && item.numerator <= item.denominator,
     'Provide valid counts for both fields.',
   )
+  expect(item.followUp, 'Enter a next step for this outcome.')
   d.reviews ??= []
   d.reviews.push({ date: iso(), ...item })
   d.numerator = item.numerator

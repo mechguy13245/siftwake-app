@@ -392,6 +392,9 @@ textarea.mono {
   letter-spacing: -0.03em;
   border-radius: 9px;
 }
+.identity::before {
+  content: attr(data-initials);
+}
 .identity-main {
   background: #272824;
   color: white;
@@ -539,7 +542,7 @@ textarea.mono {
   color: var(--accent-fill);
 }
 .wordmark span {
-  color: #777972;
+  color: var(--muted);
   font-weight: 450;
   margin-left: 5px;
 }
@@ -895,7 +898,7 @@ textarea.mono {
   border-bottom: 1px solid white;
 }
 .period.dim,
-.legend button.dim {
+.legend button.dim i {
   opacity: 0.42;
 }
 .fill-negative {
@@ -1017,7 +1020,7 @@ textarea.mono {
 }
 .rank {
   font: 400 12px var(--mono);
-  color: #898b83;
+  color: var(--muted);
 }
 .f-topic {
   font-size: 13.5px;
@@ -1898,6 +1901,23 @@ html:has(dialog[open]) {
   }
   .f-row {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+/* Keep touch inputs legible without triggering the mobile browser's focus zoom. */
+@media (pointer: coarse) {
+  html body input:not([type='checkbox'], [type='radio'], [type='file']),
+  html body textarea,
+  html body textarea.mono,
+  html body select {
+    font-size: 16px;
+  }
+  .btn,
+  .btn.icon,
+  .nav-item {
+    min-height: 44px;
+  }
+  .btn.icon {
+    min-width: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

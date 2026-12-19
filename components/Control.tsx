@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import type { ControlProps, Product, Provider, Source, Act } from '@/lib/types'
-import { Badge, ErrorText, formatDate, iso, Modal } from './ui'
+import { Badge, ErrorText, formatCount, formatDate, iso, Modal } from './ui'
 import { Comparison } from './Comparison'
 import { Evaluations } from './Evaluations'
 import { Rehearsal } from './Rehearsal'
@@ -438,7 +438,8 @@ export function Control({ data, act, busy, tab }: ControlProps) {
                   <span className="ctrl-status">{access(s, w.configStatus[s.id])}</span>
                   <p>
                     {providers[s.provider]} {s.product && '· ' + s.product} ·{' '}
-                    {w.evidence.filter((e) => e.sourceId === s.id).length} records · {s.retentionDays} days ·{' '}
+                    {formatCount(w.evidence.filter((e) => e.sourceId === s.id).length, 'record')} ·{' '}
+                    {formatCount(s.retentionDays, 'day')} ·{' '}
                     {s.exportAllowed ? 'Export allowed' : 'In-app only'}
                   </p>
                   <p>
@@ -688,12 +689,16 @@ export function Control({ data, act, busy, tab }: ControlProps) {
                 <code className="ctrl-hint">{secret}</code>
                 <button
                   className="btn"
-                  onClick={() =>
-                    navigator.clipboard
-                      .writeText(secret)
-                      .then(() => copy(true))
-                      .catch(() => setError('Select and copy the key manually.'))
-                  }
+                  onClick={async () => {
+                    setError('')
+                    try {
+                      await navigator.clipboard.writeText(secret)
+                      copy(true)
+                    } catch {
+                      copy(false)
+                      setError('Select and copy the key manually.')
+                    }
+                  }}
                 >
                   <Copy size={15} />
                   {copied ? 'Copied' : 'Copy key'}

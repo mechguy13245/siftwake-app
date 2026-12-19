@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import type { Kind, Finding, Observation } from '../lib/types'
 
@@ -40,9 +40,11 @@ export function initials(name: string) {
 export function Badge({ name, company = false }: { name: string; company?: boolean }) {
   const seed = Array.from(name.toLowerCase()).reduce((sum, l) => ((sum * 13) % 53) + l.charCodeAt(0), 0)
   return (
-    <span className={'identity ' + (company ? 'identity-main' : 'identity-' + (seed % 7))} aria-hidden>
-      {initials(name)}
-    </span>
+    <span
+      className={'identity ' + (company ? 'identity-main' : 'identity-' + (seed % 7))}
+      aria-hidden
+      data-initials={initials(name)}
+    />
   )
 }
 export function Brand() {
@@ -79,7 +81,7 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     d.querySelector<HTMLElement>('[data-first]')?.focus()

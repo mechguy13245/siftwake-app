@@ -156,7 +156,7 @@ function ActivityChart({
         {tones.map((t) => (
           <button
             key={t}
-            aria-label={'Filter chart by ' + toneNames[t]}
+            aria-label={'Filter chart by ' + toneNames[t] + ' ' + visible[t]}
             aria-pressed={filter === t}
             className={filter && filter !== t ? 'dim' : ''}
             onClick={() => setFilter(filter === t ? undefined : t)}

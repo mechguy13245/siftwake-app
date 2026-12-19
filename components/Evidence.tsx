@@ -1,4 +1,4 @@
-import { useRef, useState, useMemo, type FormEvent } from 'react'
+import { useRef, useState, useMemo, useEffect, type FormEvent } from 'react'
 import {
   ArrowUpRight,
   ChevronRight,
@@ -198,6 +198,12 @@ export function Inbox({
   add: () => void
 }) {
   const w = data.workspace
+  // A removed option must not keep filtering the list when the select shows “All”.
+  useEffect(() => {
+    if (!w.evidence.length && Object.values(filter).some(Boolean)) setFilter({})
+    else if (filter.product && !w.evidence.some((e) => e.product === filter.product))
+      setFilter({ ...filter, product: undefined })
+  }, [filter, setFilter, w.evidence])
   const entries = useMemo(() => {
     const q = filter.search?.trim().toLowerCase()
     return w.evidence
@@ -319,8 +325,19 @@ export function EvidenceEditor({
   const original = editor.mode === 'new' ? undefined : editor.entry
   const [method, setMethod] = useState<'note' | 'csv'>('note')
   const [kind, setKind] = useState<Kind>(original?.kind ?? 'interview')
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  // Snapshot the uncontrolled controls before switching modes unmounts them.
+  function rememberDraft(form: HTMLFormElement) {
+    const values = { ...draft }
+    for (const [key, value] of new FormData(form)) {
+      if (typeof value !== 'string' || (kind === 'event' && key === 'product')) continue
+      values[key] = value
+    }
+    setDraft(values)
+  }
   const [csv, setCsv] = useState('')
   const [file, setFile] = useState('')
+  const [fileError, setFileError] = useState('')
   const [error, setError] = useState('')
   const [result, setResult] = useState<Run>()
   const [reading, setReading] = useState(false)
@@ -336,7 +353,7 @@ export function EvidenceEditor({
             ...(original ? [original.product] : []),
           ]),
         )
-  const canSubmit = w.demo || auth
+  const canSubmit = (w.demo || auth) && !(method === 'csv' && fileError)
   const adding = editor.mode === 'new'
   const removing = editor.mode === 'delete'
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -439,6 +456,8 @@ export function EvidenceEditor({
                       type="button"
                       aria-pressed={method === 'note'}
                       onClick={() => {
+                        if (method === 'note') return
+                        setAuth(false)
                         setMethod('note')
                         setError('')
                       }}
@@ -448,7 +467,10 @@ export function EvidenceEditor({
                     <button
                       type="button"
                       aria-pressed={method === 'csv'}
-                      onClick={() => {
+                      onClick={(e) => {
+                        if (method === 'csv') return
+                        rememberDraft(e.currentTarget.form!)
+                        setAuth(false)
                         setMethod('csv')
                         setError('')
                       }}
@@ -467,7 +489,9 @@ export function EvidenceEditor({
                           name="product"
                           key={kind === 'event' ? 'owned' : 'all'}
                           defaultValue={
-                            kind === 'event' ? w.product.name : (original?.product ?? w.product.name)
+                            kind === 'event'
+                              ? w.product.name
+                              : (draft.product ?? original?.product ?? w.product.name)
                           }
                         >
                           {products.map((p) => (
@@ -480,7 +504,11 @@ export function EvidenceEditor({
                         <select
                           name="kind"
                           value={kind}
-                          onChange={(e) => setKind(e.currentTarget.value as Kind)}
+                          onChange={(e) => {
+                            rememberDraft(e.currentTarget.form!)
+                            setKind(e.currentTarget.value as Kind)
+                            setError('')
+                          }}
                         >
                           {Object.entries(kindNames).map(([v, label]) => (
                             <option key={v} value={v}>
@@ -496,7 +524,7 @@ export function EvidenceEditor({
                         name="text"
                         data-first
                         rows={4}
-                        defaultValue={original?.text}
+                        defaultValue={draft.text ?? original?.text}
                         required
                         maxLength={4000}
                         placeholder={
@@ -515,7 +543,7 @@ export function EvidenceEditor({
                             type="number"
                             min={0}
                             name="numerator"
-                            defaultValue={original?.numerator}
+                            defaultValue={draft.numerator ?? original?.numerator}
                           />
                         </label>
                         <label className="field">
@@ -525,7 +553,7 @@ export function EvidenceEditor({
                             type="number"
                             min={1}
                             name="denominator"
-                            defaultValue={original?.denominator}
+                            defaultValue={draft.denominator ?? original?.denominator}
                           />
                         </label>
                       </div>
@@ -538,7 +566,7 @@ export function EvidenceEditor({
                           name="date"
                           type="date"
                           max={iso()}
-                          defaultValue={original?.date.slice(0, 10) ?? iso()}
+                          defaultValue={draft.date ?? original?.date.slice(0, 10) ?? iso()}
                         />
                       </label>
                       <label className="field">
@@ -548,7 +576,7 @@ export function EvidenceEditor({
                           pattern="[A-Za-z]{2,3}"
                           maxLength={3}
                           placeholder="Unknown"
-                          defaultValue={original ? original.country : w.product.country}
+                          defaultValue={draft.country ?? (original ? original.country : w.product.country)}
                         />
                       </label>
                     </div>
@@ -557,16 +585,20 @@ export function EvidenceEditor({
                       <div className="form-grid">
                         <label className="field">
                           Language
-                          <input name="language" defaultValue={original?.language} placeholder="en" />
+                          <input
+                            name="language"
+                            defaultValue={draft.language ?? original?.language}
+                            placeholder="en"
+                          />
                         </label>
                         <label className="field">
                           Version
-                          <input name="version" defaultValue={original?.version} />
+                          <input name="version" defaultValue={draft.version ?? original?.version} />
                         </label>
                         {kind !== 'event' && (
                           <label className="field">
                             Rating
-                            <select name="rating" defaultValue={original?.rating ?? ''}>
+                            <select name="rating" defaultValue={draft.rating ?? original?.rating ?? ''}>
                               <option value="">No rating</option>
                               {[1, 2, 3, 4, 5].map((n) => (
                                 <option key={n} value={n}>
@@ -582,7 +614,7 @@ export function EvidenceEditor({
                             name="url"
                             type="url"
                             pattern="https://.+"
-                            defaultValue={original?.url}
+                            defaultValue={draft.url ?? original?.url}
                             placeholder="https://…"
                           />
                         </label>
@@ -622,6 +654,8 @@ export function EvidenceEditor({
                         e.currentTarget.value = ''
                         if (!f) return
                         setReading(true)
+                        setAuth(false)
+                        setFileError('')
                         setError('')
                         try {
                           if (f.size > 3000000) throw Error('Choose a CSV smaller than 3 MB.')
@@ -629,7 +663,12 @@ export function EvidenceEditor({
                           setCsv(text)
                           setFile(f.name)
                         } catch (e) {
-                          setError((e as Error).message)
+                          setFileError(
+                            (e as Error).message +
+                              (csv
+                                ? ' Previous CSV kept. Choose another file or edit the text to continue.'
+                                : ''),
+                          )
                         } finally {
                           setReading(false)
                         }
@@ -644,6 +683,9 @@ export function EvidenceEditor({
                         value={csv}
                         onChange={(e) => {
                           setCsv(e.target.value)
+                          setFileError('')
+                          setError('')
+                          setAuth(false)
                           setFile('')
                         }}
                         placeholder="text,product,kind,date"
@@ -675,7 +717,7 @@ export function EvidenceEditor({
                 )}
               </>
             )}
-            <ErrorText message={error} />
+            <ErrorText message={(method === 'csv' && fileError) || error} />
             <div className="form-actions">
               <button className="btn" type="button" onClick={close}>
                 Cancel

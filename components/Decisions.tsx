@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
   BookOpenCheck,
@@ -16,18 +16,17 @@ import { EvidenceList, type EvidenceProps } from './Evidence'
 
 const decisionActions = { ...actions, dismiss: 'Dismiss' }
 const statuses = {
-  planned: 'Planned',
-  shipped: 'Shipped',
-  reviewed: 'Reviewed',
-  dismissed: 'Dismissed',
-  invalidated: 'Invalidated',
+  planned: { label: 'Planned', tone: 'neutral' },
+  shipped: { label: 'Shipped', tone: 'watch' },
+  reviewed: { label: 'Reviewed', tone: 'positive' },
+  held: { label: 'On hold', tone: 'neutral' },
+  dismissed: { label: 'Dismissed', tone: 'neutral' },
+  invalidated: { label: 'Invalidated', tone: 'negative' },
 }
-const tone = {
-  planned: 'neutral',
-  shipped: 'watch',
-  reviewed: 'positive',
-  dismissed: 'neutral',
-  invalidated: 'negative',
+
+// Holds share the persisted dismissed status until their evidence is invalidated.
+function displayStatus(d: Decision) {
+  return d.action === 'hold' && d.status === 'dismissed' ? 'held' : d.status
 }
 
 function fields(form: HTMLFormElement) {
@@ -49,6 +48,9 @@ export function LogDecision({
     setError('')
     try {
       const f = fields(e.currentTarget)
+      if (!plan && !f.notes) throw Error('Enter a reason for this decision.')
+      if (plan && !(f.owner && f.hypothesis && f.test && f.metric))
+        throw Error('Enter an owner, hypothesis, plan and success metric.')
       await act('decide', {
         findingId: finding.id,
         actionTaken: choice,
@@ -78,7 +80,10 @@ export function LogDecision({
             Decision
             <select
               value={choice}
-              onChange={(e) => setChoice(e.target.value as Decision['action'])}
+              onChange={(e) => {
+                setError('')
+                setChoice(e.target.value as Decision['action'])
+              }}
               data-first
             >
               {Object.entries(decisionActions).map(([key, label]) => (
@@ -178,7 +183,7 @@ export function Decisions({
   const w = data.workspace
   const [state, setState] = useState('all')
   const list = w.decisions
-    .filter((d) => state === 'all' || d.status === state)
+    .filter((d) => state === 'all' || displayStatus(d) === state)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   if (!w.decisions.length)
     return (
@@ -205,9 +210,9 @@ export function Decisions({
           onChange={(e) => setState(e.target.value)}
         >
           <option value="all">All statuses</option>
-          {Object.entries(statuses).map(([k, v]) => (
+          {Object.entries(statuses).map(([k, { label }]) => (
             <option key={k} value={k}>
-              {v}
+              {label}
             </option>
           ))}
         </select>
@@ -230,7 +235,7 @@ export function Decisions({
                   .join(' · ')}
               </span>
             </span>
-            <Chip tone={tone[d.status]} label={statuses[d.status]} />
+            <Chip {...statuses[displayStatus(d)]} />
             <ChevronRight size={16} />
           </button>
         ))
@@ -275,9 +280,17 @@ export function DecisionDetail({
 }: { decision: Decision; close: () => void; view: (e: Evidence) => void } & EvidenceProps) {
   const [phase, setPhase] = useState<'detail' | 'ship' | 'outcome'>('detail')
   const [error, setError] = useState('')
+  const detailAction = useRef<HTMLButtonElement>(null)
+  const previousPhase = useRef(phase)
+  useLayoutEffect(() => {
+    if (phase === 'detail' && previousPhase.current !== 'detail') detailAction.current?.focus()
+    previousPhase.current = phase
+  }, [phase])
+
   const canReview = data.user.role !== 'analyst'
   const canShip = d.status === 'planned' && d.action !== 'hold' && d.action !== 'dismiss'
   const canReadout = d.status === 'shipped' || d.status === 'reviewed'
+  const status = statuses[displayStatus(d)].label
   const rows = index.getRows(d.evidenceIds)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -286,6 +299,7 @@ export function DecisionDetail({
       if (phase === 'ship') await act('ship', { id: d.id })
       else {
         const { numerator, denominator, ...values } = fields(e.currentTarget)
+        if (!values.result || !values.followUp) throw Error('Enter a result and a next step.')
         if (!!numerator != !!denominator || Number(numerator) > Number(denominator))
           throw Error('Provide both counts, with the result no larger than the total.')
         await act('outcome', {
@@ -294,7 +308,7 @@ export function DecisionDetail({
           ...(numerator ? { numerator: Number(numerator), denominator: Number(denominator) } : {}),
         })
       }
-      setPhase('detail')
+      change('detail')
     } catch (e) {
       setError((e as Error).message)
     }
@@ -307,7 +321,7 @@ export function DecisionDetail({
     <Modal
       title={d.title}
       close={close}
-      overline={decisionActions[d.action] + ' · ' + statuses[d.status]}
+      overline={d.status === 'dismissed' ? status : decisionActions[d.action] + ' · ' + status}
       busy={busy}
     >
       {phase === 'detail' ? (
@@ -355,12 +369,12 @@ export function DecisionDetail({
             </div>
           ))}
           {canReview && canShip && (
-            <button className="btn primary" onClick={() => change('ship')}>
+            <button ref={detailAction} className="btn primary" onClick={() => change('ship')}>
               <Rocket size={15} /> Mark as shipped
             </button>
           )}
           {canReview && canReadout && (
-            <button className="btn primary" onClick={() => change('outcome')}>
+            <button ref={detailAction} className="btn primary" onClick={() => change('outcome')}>
               <TimerReset size={15} /> Record outcome
             </button>
           )}
@@ -386,6 +400,7 @@ export function DecisionDetail({
                   Result
                   <textarea
                     rows={3}
+                    autoFocus
                     name="result"
                     required
                     maxLength={1200}
@@ -416,7 +431,12 @@ export function DecisionDetail({
             )}
             <ErrorText message={error} />
             <div className="form-actions">
-              <button type="button" className="btn" onClick={() => change('detail')}>
+              <button
+                type="button"
+                autoFocus={phase === 'ship'}
+                className="btn"
+                onClick={() => change('detail')}
+              >
                 Cancel
               </button>
               <button className="btn primary">

@@ -205,6 +205,8 @@ test('approval is revision-bound, exports require rights, decision history is in
     baseline: '2 of 5',
     findingId: w.analysis!.findings[0].id,
   }
+  for (const actionTaken of ['dismiss', 'hold'])
+    await assert.rejects(() => action(w, 'decide', { ...testPlan, actionTaken, notes: '   ' }, r), /reason/i)
   w = (await action(w, 'decide', testPlan, r)).data.workspace
   const id = w.decisions[0].id
   assert.equal(w.decisions[0].status, 'planned')
@@ -215,6 +217,7 @@ test('approval is revision-bound, exports require rights, decision history is in
     () => action(w, 'outcome', { id, result: 'Invalid ratio', numerator: 8, denominator: 7 }, r),
     /counts/i,
   )
+  await assert.rejects(() => action(w, 'outcome', { id, result: 'Done', followUp: '  ' }, r), /next step/i)
   for (const numerator of [2, 3]) {
     w = (
       await action(
@@ -353,6 +356,7 @@ test('manual observations must belong to the tracked product and rival reports r
   )
   const csv = [
     'product,text,date,kind,externalId,numerator,denominator',
+    'Creator,Bad date,yesterday,review,ignored,,',
     'Other,People left the checkout,' + date(-2) + ',event,invalid,3,4',
     'Unknown,Product mistake,' + date(-2) + ',survey,wrong,,',
     'Other,I liked the voice,' + date(-1) + ',interview,ok,,',
@@ -360,7 +364,10 @@ test('manual observations must belong to the tracked product and rival reports r
   ].join('\n')
   const batch = await action(w, 'csv', { csv, consent: true })
   assert.equal(batch.run?.status, 'partial')
-  assert.equal(batch.run?.errors.length, 2)
+  assert.equal(batch.run?.errors.length, 3)
+  assert.match(batch.run!.errors[0], /^Row 2:/)
+  assert.match(batch.run!.errors[1], /^Row 3 requires/)
+  assert.match(batch.run!.errors[2], /^Row 4 needs/)
   assert.equal(batch.run?.accepted, 2)
   assert.deepEqual(batch.data.workspace.evidence.map((e) => e.externalId).sort(), ['n1', 'ok', 'own'])
 })

@@ -171,12 +171,14 @@ export default function Page() {
           ...params,
         }),
       })
-      if (response.status === 409) {
-        // Never replay an edit against a changed record.
-        location.reload()
-        throw Error('The workspace changed. Refreshing to show the latest revision.')
-      }
+      // Keep the editor and its unsaved fields open on a conflict. Never replay a stale edit.
       const r = await parse(response)
+      if (response.status === 409) {
+        const message = r.error || 'The workspace changed. Refresh and try again.'
+        throw Error(
+          /refresh/i.test(message) ? message + ' Copy any unsaved work before refreshing.' : message,
+        )
+      }
       if (response.status === 401) {
         rememberWorkspace()
         setData(undefined)
@@ -415,7 +417,6 @@ function Studio({
       <button
         className="nav-item"
         key={key}
-        aria-label={item.key}
         aria-current={tab === key ? 'page' : undefined}
         onClick={() => navigate(key)}
       >
@@ -439,12 +440,11 @@ function Studio({
           aria-haspopup="dialog"
           onClick={() => setPanel('switch')}
           disabled={busy}
-          aria-label={'Switch workspace, ' + p.name}
+          aria-label={'Switch workspace, ' + p.name + (w.demo ? ' Sample data' : ' Private workspace')}
         >
           <Badge name={p.name} company />
           <span className="workspace-label">
-            <b>{p.name}</b>
-            <small>{w.demo ? 'Sample data' : 'Private workspace'}</small>
+            <b>{p.name}</b> <small>{w.demo ? 'Sample data' : 'Private workspace'}</small>
           </span>
           <ChevronsUpDown size={15} />
         </button>
@@ -526,7 +526,7 @@ function Studio({
         <Brand />
         <button
           className="mobile-switch"
-          aria-label={'Switch workspace, ' + p.name}
+          aria-label={'Switch workspace, ' + p.name + (w.demo ? ' · Sample' : '')}
           aria-haspopup="dialog"
           onClick={() => setPanel('switch')}
         >

@@ -305,7 +305,7 @@ export async function execute(user: Identity, p: Params) {
           action === 'csv'
             ? parseCSV(z.string().max(3000000).parse(p.csv))
             : { rows: [normalize(p.record)], errors: [] }
-        run = ingest(w, source, batch.rows, batch.errors, [], edit)
+        run = ingest(w, source, batch.rows, batch.errors, [], edit, batch.rowNumbers)
         if (action !== 'csv' && run.errors.length) throw new Problem(run.errors[0])
         recompute = Boolean(run.accepted || run.updated || run.deleted)
         message =

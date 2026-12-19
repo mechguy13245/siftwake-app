@@ -166,7 +166,7 @@ export function normalize(input: unknown): RecordInput {
   return row
 }
 
-export function parseCSV(csv: string): { rows: RecordInput[]; errors: string[] } {
+export function parseCSV(csv: string): { rows: RecordInput[]; errors: string[]; rowNumbers?: number[] } {
   const rows: RecordInput[] = [],
     errors: string[] = []
   if (typeof csv !== 'string' || Buffer.byteLength(csv) > 3_000_000)
@@ -199,15 +199,18 @@ export function parseCSV(csv: string): { rows: RecordInput[]; errors: string[] }
       ],
     }
   if (!data.length || data.length > 500) return { rows, errors: ['Include between 1 and 500 feedback rows.'] }
+  // Preserve CSV record numbers for workspace validation after malformed records are skipped.
+  const rowNumbers: number[] = []
   data.forEach((values, i) => {
     try {
       if (values.length !== header.length) throw new SourceError('Unexpected column count.')
       rows.push(normalize(Object.fromEntries(header.map((key, j) => [key!, values[j]]))))
+      rowNumbers.push(i + 2)
     } catch (error) {
       errors.push(
         'Row ' + (i + 2) + ': ' + (error instanceof SourceError ? error.message : 'Invalid record.'),
       )
     }
   })
-  return { rows, errors }
+  return { rows, errors, rowNumbers }
 }
