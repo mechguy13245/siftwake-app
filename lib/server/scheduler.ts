@@ -78,10 +78,13 @@ export async function checkWorkspace(id: string) {
     const draft = draftDue(w, now)
     let changed = due || draft || windowChanged(w)
     // Four 45-second scans leave room in the five-minute lease for inference.
-    // Due feeds beyond that budget are picked up by the following tick.
+    // Prioritize unchecked feeds, then the oldest attempts. On a daily schedule
+    // every feed is due again tomorrow, including those that ran today.
+    const feeds = w.sources
+      .filter((s) => feedDue(w, s, now))
+      .sort((a, b) => (w.scheduledRuns?.[a.id] ?? '').localeCompare(w.scheduledRuns?.[b.id] ?? ''))
     let scans = 0
-    for (const s of w.sources) {
-      if (!feedDue(w, s, now)) continue
+    for (const s of feeds) {
       w.scheduledRuns ??= {}
       if (!approvedConfig(w, s)) {
         s.lastError = 'Server authorization unavailable. Feed paused.'

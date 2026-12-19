@@ -29,6 +29,13 @@ export default defineConfig({
       HELION_STORAGE: '',
       HELION_OWNER_KEY: '',
       HELION_SCHEDULER: 'off',
+      // Keep fixtures out of external metrics and trace stores, even with local env files.
+      HELION_METRICS_URL: '',
+      HELION_METRICS_CA_BASE64: '',
+      MASTRA_PLATFORM_ACCESS_TOKEN: '',
+      MASTRA_PROJECT_ID: '',
+      MASTRA_GATEWAY_API_KEY: '',
+      NEXT_TELEMETRY_DISABLED: '1',
       VERCEL: '',
     },
   },
