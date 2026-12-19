@@ -406,10 +406,22 @@ test('explicit owner sign-in and key rotation disable automatic access and previ
     assert.throws(() => checkRequest(req), errorStatus(503))
     process.env.HELION_ORIGIN = 'https://studio.example'
     checkRequest(new Request('https://studio.example', { headers: { origin: 'https://studio.example' } }))
+    process.env.STUDIO_WEB_ORIGIN = 'https://app.example'
+    const alternate = (target: string, origin: string) => new Request(target, { headers: { origin } })
+    checkRequest(alternate('https://app.example/api/studio', 'https://app.example'))
+    assert.throws(
+      () => checkRequest(alternate('https://studio.example', 'https://app.example')),
+      errorStatus(403),
+    )
+    assert.throws(
+      () => checkRequest(alternate('https://app.example', 'https://elsewhere.example')),
+      errorStatus(403),
+    )
   } finally {
     delete process.env.HELION_DATABASE_URL
     delete process.env.HELION_OWNER_KEY
     delete process.env.HELION_ORIGIN
+    delete process.env.STUDIO_WEB_ORIGIN
     process.env.HELION_LOCAL = '1'
   }
 })

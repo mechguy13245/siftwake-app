@@ -1,5 +1,5 @@
 {
-  "name": "helion-intel",
+  "name": "siftwake-app",
   "private": true,
   "type": "module",
   "version": "0.1.0",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@huggingface/tokenizers": "0.2.0",

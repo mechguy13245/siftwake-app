@@ -47,7 +47,10 @@ export function checkRequest(req: Request) {
     try {
       valid = loopback(req)
         ? origin === 'http://' + req.headers.get('host')
-        : origin === process.env.HELION_ORIGIN
+        : origin === process.env.HELION_ORIGIN ||
+          (origin === process.env.STUDIO_WEB_ORIGIN &&
+            origin.startsWith('https://') &&
+            new URL(req.url).origin === origin)
     } catch {}
     expect(valid, 'Use the studio from its own address.', 403)
   }

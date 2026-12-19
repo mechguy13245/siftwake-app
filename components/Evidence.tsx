@@ -639,7 +639,7 @@ export function EvidenceEditor({
                             'text,product,kind,date,externalId,country,language,version,rating,url,numerator,denominator\n',
                           )
                         }
-                        download="helion-evidence.csv"
+                        download="siftwake-evidence.csv"
                       >
                         <Download size={15} /> Template
                       </a>

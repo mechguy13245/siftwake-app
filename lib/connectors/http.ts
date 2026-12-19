@@ -64,7 +64,7 @@ async function download(url: URL, options: Options, signal: AbortSignal): Promis
         method: body ? 'POST' : 'GET',
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'HelionIntel/1.0',
+          'User-Agent': 'Siftwake/1.0',
           ...options.headers,
           Host: url.hostname,
           ...(body

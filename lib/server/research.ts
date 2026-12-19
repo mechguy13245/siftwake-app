@@ -431,7 +431,7 @@ export function markdown(w: State) {
       : '**Private report. Respect source agreements.**',
     clean(w.product.question),
     'Focus market ' + w.product.country + ' · Decision due ' + w.product.due,
-    'Generated ' + a.generatedAt + ' · ' + a.model + ' · Revision ' + w.revision,
+    'Generated with Siftwake · ' + a.generatedAt + ' · ' + a.model + ' · Revision ' + w.revision,
     'Reviewed by ' + clean(w.approved!.by) + ' on ' + w.approved!.at,
     clean(a.summary),
     'Sources in scope — ' + coverage.join(', ') + '. Selected records cannot establish a population rate.',

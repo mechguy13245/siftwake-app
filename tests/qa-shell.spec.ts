@@ -73,6 +73,15 @@ test('retry after a temporary load failure, cancel sign-out and end both tabs to
     await expect(p.locator('h1')).toHaveText('Studio sign in')
     await expect(p.locator('.record')).toHaveCount(0)
   }
+  await expect(page).toHaveTitle(/Siftwake/)
+  await expect(page.getByRole('link', { name: 'Siftwake home' })).toHaveAttribute(
+    'href',
+    'https://siftwake.vercel.app/',
+  )
+  await expect(page.getByRole('link', { name: 'Explore the sample brief' })).toHaveAttribute(
+    'href',
+    'https://siftwake.vercel.app/#brief',
+  )
   const key = page.getByLabel('Access key')
   await button(page, 'Sign in').click()
   await expect(key).toBeFocused()

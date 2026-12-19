@@ -291,7 +291,7 @@ test('download a template, upload quoted rows, fix errors, deduplicate and updat
   const download = page.waitForEvent('download')
   await modal.getByRole('link', { name: 'Template' }).click()
   const template = await download
-  expect(template.suggestedFilename()).toBe('helion-evidence.csv')
+  expect(template.suggestedFilename()).toBe('siftwake-evidence.csv')
   const columns = await readFile(await template.path(), 'utf8')
   expect(columns).toBe(header + ',country,language,version,rating,url,numerator,denominator\n')
   const review = `"Quick, easy export",${rival},review,${day()},r1,IN,en,1.0,5,,,\n`

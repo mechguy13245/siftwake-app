@@ -91,20 +91,20 @@
   border-radius: inherit;
 }
 .compare-table td button {
-  color: #732710;
+  color: #31298a;
 }
 .compare-table .shade-1 {
-  background: #fbeae0;
+  background: var(--sw-mist);
 }
 .compare-table .shade-2 {
-  background: #f6cbb5;
+  background: #d7d4ff;
 }
 .compare-table .shade-3 {
-  background: #ed9e78;
-  color: #54200f;
+  background: #b4afff;
+  color: #211a5c;
 }
 .compare-table .shade-4 {
-  background: #ac3f1d;
+  background: var(--sw-indigo);
   color: white;
 }
 .compare-table td button:hover {

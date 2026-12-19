@@ -15,7 +15,7 @@ import {
   Focus,
   Layers,
   LoaderCircle,
-  LockKeyhole,
+  ArrowUpRight,
   LogOut,
   Menu,
   Plus,
@@ -265,12 +265,28 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
     )
   }
   return (
-    <main className="gate">
-      <Brand />
-      <section className="panel auth">
-        <LockKeyhole size={23} />
+    <main className="sign-in">
+      <aside className="sign-art" aria-label="Siftwake">
+        <a className="home" href="https://siftwake.vercel.app/" aria-label="Siftwake home">
+          <Brand />
+        </a>
+        <div>
+          <p className="sign-title">
+            Know what to
+            <br />
+            <em>build next.</em>
+          </p>
+          <p className="sign-copy">
+            Compare competitor feedback, check the evidence and choose your next experiment.
+          </p>
+        </div>
+      </aside>
+      <section className="auth">
+        <a className="mobile-home" href="https://siftwake.vercel.app/" aria-label="Siftwake home">
+          <Brand />
+        </a>
         <h1>Studio sign in</h1>
-        <p className="muted">Use the access key issued by your workspace owner.</p>
+        <p className="muted">Enter the access key from your workspace owner.</p>
         <form
           className="stack"
           onSubmit={(e) => {
@@ -280,7 +296,13 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
         >
           <label className="field">
             Access key
-            <input type="password" name="key" required autoComplete="current-password" />
+            <input
+              type="password"
+              name="key"
+              placeholder="Your studio access key"
+              required
+              autoComplete="current-password"
+            />
           </label>
           <ErrorText message={error} />
           <button disabled={busy} className="btn primary">
@@ -292,6 +314,9 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
             </button>
           )}
         </form>
+        <a className="sample-link" href="https://siftwake.vercel.app/#brief">
+          Explore the sample brief <ArrowUpRight size={15} />
+        </a>
       </section>
     </main>
   )

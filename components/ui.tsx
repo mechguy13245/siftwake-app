@@ -48,21 +48,7 @@ export function Badge({ name, company = false }: { name: string; company?: boole
   )
 }
 export function Brand() {
-  return (
-    <span className="wordmark">
-      <svg aria-hidden width={30} height={30} viewBox="0 0 32 32">
-        {Array.from({ length: 12 }, (_, i) => (
-          <path
-            key={i}
-            fill="currentColor"
-            transform={`rotate(${i * 30} 16 16)`}
-            d="M14 1.3 17.85 0 17.85 10.4 14 11.65Z"
-          />
-        ))}
-      </svg>
-      Helion<span>Intel</span>
-    </span>
-  )
+  return <span className="wordmark">Siftwake</span>
 }
 export function Modal({
   title,

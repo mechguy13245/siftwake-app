@@ -1,8 +1,10 @@
-# Helion Intel
+# Siftwake
 
-[Open the hosted studio](https://helion-intel.vercel.app) · Sign-in required. This public repository contains the application and fictional examples. Research records and credentials are kept separately.
+[Open the hosted studio](https://siftwake-app.vercel.app) · Sign-in required. This public repository contains the application and fictional examples. Research records and credentials are kept separately.
 
-A private research workspace for Helion App Studio. Start with a product decision, compare firsthand evidence with competitor feedback, and follow the decision through a shipped experiment and its outcome.
+[Explore the interactive brief](https://siftwake.vercel.app/#brief) · [Landing page repository](https://github.com/mechguy13245/siftwake-landing)
+
+A private research workspace for app studios. Start with a product decision, compare firsthand evidence with competitor feedback, and follow the decision through a shipped experiment and its outcome.
 
 ## Run locally
 
@@ -14,7 +16,7 @@ npm run build
 npm start
 ```
 
-Open [Helion Intel](http://127.0.0.1:3047). On an installed build, just run `npm start`. For development use `npm run dev`. Only run one instance per local database. The first build downloads verified MiniLM files. Inference runs locally on the server. It needs no paid AI key. Owners can inspect trace history in Settings. Optional Mastra export is limited to aggregate diagnostics.
+Open [Siftwake](http://127.0.0.1:3047). On an installed build, just run `npm start`. For development use `npm run dev`. Only run one instance per local database. The first build downloads verified MiniLM files. Inference runs locally on the server. It needs no paid AI key. Owners can inspect trace history in Settings. Optional Mastra export is limited to aggregate diagnostics.
 
 The default is for one trusted user on this computer. Anyone who can use the local server can open it as owner. On a shared computer set a high-entropy `HELION_OWNER_KEY` in an untracked `.env.local` and restart before importing private research. Sign-out alone cannot lock an automatic local owner session. Do not forward the local port.
 
@@ -56,3 +58,7 @@ For production research verify rate limits, response sizes, backup recovery, del
 - [Checks and remaining acceptance work](docs/verification.md)
 
 For local verification first run `npx playwright install chromium` if needed, then `npm run verify`. Tests use isolated databases. A clean build includes the five verified model assets. The checks exercise real local inference and simulated provider responses.
+
+## Identity and sources
+
+See the [Siftwake identity guide](docs/brand.md) and [provider access checklist](docs/data-access.md). The optional server-side `STUDIO_WEB_ORIGIN` lets a second HTTPS app address accept same-origin requests while the original integration address remains available for scheduled callbacks. Keep existing database names, storage keys, session labels and registered job IDs stable during a name change.

@@ -1,0 +1,11 @@
+:root {
+  --sw-ink: #19192c;
+  --sw-indigo: #5145e5;
+  --sw-deep: #3f33c8;
+  --sw-mist: #eeedff;
+  --sw-lime: #d9f67e;
+  --sw-paper: #fafafe;
+  --sw-line: #e4e4ef;
+  --sw-muted: #61627a;
+  --sw-display: 'Bricolage Grotesque Variable', 'Inter Variable', sans-serif;
+}

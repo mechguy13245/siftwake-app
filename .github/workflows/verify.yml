@@ -1,4 +1,4 @@
-name: Verify Helion Intel
+name: Verify Siftwake
 on: [push, pull_request]
 permissions:
   contents: read

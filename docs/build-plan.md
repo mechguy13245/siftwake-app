@@ -1,4 +1,4 @@
-# Helion Intel • build sequence
+# Siftwake • build sequence
 
 19 December 2026 · Public code for private studio workspaces. First release covers internal research, monitoring with authorized inputs, and supervised client pilots. No data brokerage or marketing automation.
 
