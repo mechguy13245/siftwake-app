@@ -1,4 +1,6 @@
+import { headline } from '../brief'
 import { countryCode } from '../countries'
+import { manualThemes } from '../classification'
 import { diagnostics } from './diagnostics'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -11,6 +13,7 @@ import {
   refresh,
   advance,
   approvedConfig,
+  correctDecision,
   decide,
   ensureBrief,
   expiry,
@@ -18,6 +21,7 @@ import {
   markdown,
   name,
   needsPurge,
+  noteEvidenceChange,
   windowChanged,
   purge,
   remove,
@@ -95,10 +99,18 @@ function overview(w: State): Overview {
   return {
     evidence: w.evidence.filter((e) => active.has(e.sourceId)).length,
     findings: pending ? 0 : (w.analysis?.findings.length ?? 0),
-    top: pending ? undefined : w.analysis?.findings[0]?.title,
+    top: pending ? undefined : headline(w),
     due: w.product.due,
     planned: w.decisions.filter((d) => d.status === 'planned').length,
-    followUps: w.decisions.flatMap(checkpoints).filter((c) => c.due).length,
+    followUps:
+      w.decisions.flatMap(checkpoints).filter((c) => c.due).length +
+      w.decisions.filter(
+        (d) =>
+          (d.action === 'watch' || d.action === 'interview') &&
+          d.status === 'planned' &&
+          d.due &&
+          d.due <= date(),
+      ).length,
     issues: issues.length,
     approved: !!w.approved && !pending,
     needsRefresh: pending || !!w.analysisError,
@@ -225,6 +237,7 @@ export async function execute(user: Identity, p: Params) {
   const id = identifier.parse(p.workspace)
   expect(!user.scope || user.scope === id, 'No access to this workspace.', 403)
   let run: Run | undefined, message: string | undefined, key: string | undefined, report: string | undefined
+  let savedId: string | undefined
   await lease(id, async () => {
     const w = await get(id)
     expect(w.revision === p.revision, 'This workspace changed. Refresh to see its latest version.', 409)
@@ -302,12 +315,47 @@ export async function execute(user: Identity, p: Params) {
           action === 'csv'
             ? parseCSV(z.string().max(3000000).parse(p.csv))
             : { rows: [normalize(p.record)], errors: [] }
+        const revisions = action === 'note' && new Map(w.evidence.map((e) => [e.id, e.revision]))
         run = ingest(w, source, batch.rows, batch.errors, [], edit, batch.rowNumbers)
         if (action !== 'csv' && run.errors.length) throw new Problem(run.errors[0])
         recompute = Boolean(run.accepted || run.updated || run.deleted)
+        if (recompute) {
+          if (edit) savedId = edit
+          else if (revisions) savedId = w.evidence.find((e) => revisions.get(e.id) !== e.revision)?.id
+        }
         message =
           run.errors[0] ||
           (!recompute ? 'Already in evidence.' : edit ? 'Evidence updated.' : 'Evidence saved.')
+        break
+      }
+      case 'classify': {
+        expect(canEdit, 'Analyst access required.', 403)
+        const recordId = identifier.parse(p.id)
+        const row = w.evidence.find((e) => e.id === recordId)
+        expect(row, 'Evidence unavailable.', 404)
+        const source = w.sources.find((s) => s.id === row.sourceId)
+        expect(
+          source?.enabled && source.policy.trim() && source.expires >= date(),
+          'Source is paused or expired.',
+        )
+        const current = w.analysis?.observations.find((o) => o.evidenceId === row.id)
+        expect(
+          current && (current.sentiment === 'review' || row.classification),
+          'This record is not awaiting review.',
+        )
+        const theme = z.string().parse(p.theme)
+        expect(manualThemes(row).includes(theme), 'Choose an available topic.')
+        const sentiment = z.enum(['positive', 'negative', 'mixed', 'neutral']).parse(p.sentiment)
+        if (theme === row.classification?.theme && sentiment === row.classification.sentiment) {
+          message = 'Classification unchanged.'
+          break
+        }
+        row.classification = { theme, sentiment, by: user.name, at: iso() }
+        row.revision++
+        noteEvidenceChange(w, row, ['Classification'])
+        savedId = row.id
+        recompute = true
+        message = 'Classification saved.'
         break
       }
       case 'delete': {
@@ -339,15 +387,23 @@ export async function execute(user: Identity, p: Params) {
         report = markdown(w)
         return
       case 'decide':
+      case 'correctDecision':
         expect(canReview, 'Reviewer access required.', 403)
-        decide(w, p, user.name)
-        message = 'Decision logged.'
+        if (action === 'decide') decide(w, p, user.name)
+        else correctDecision(w, p, user.name)
+        message = action === 'decide' ? 'Decision logged.' : 'Correction saved in decision history.'
         break
       case 'ship':
+      case 'checkin':
       case 'outcome':
         expect(canReview, 'Reviewer access required.', 403)
         advance(w, p)
-        message = action === 'ship' ? 'Marked as shipped.' : 'Outcome recorded.'
+        message =
+          action === 'ship'
+            ? 'Marked as shipped.'
+            : action === 'checkin'
+              ? 'Check-in recorded.'
+              : 'Outcome recorded.'
         break
       default:
         throw new Problem('Unknown studio action.')
@@ -358,5 +414,5 @@ export async function execute(user: Identity, p: Params) {
     }
     await commit(w)
   })
-  return { data: await snapshot(user, id), run, message, key, markdown: report }
+  return { data: await snapshot(user, id), run, message, key, markdown: report, savedId }
 }

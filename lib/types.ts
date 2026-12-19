@@ -13,7 +13,9 @@ export type RecordInput = {
   numerator?: number
   denominator?: number // optional first-party event totals
 }
+export type Sentiment = 'positive' | 'negative' | 'mixed' | 'neutral'
 export type Evidence = RecordInput & {
+  classification?: { theme: string; sentiment: Sentiment; by: string; at: string }
   id: string
   sourceId: string
   revision: number
@@ -49,7 +51,7 @@ export type Product = {
 export type AnalysisInput = { product: Product; evidence: Evidence[]; sources: Source[]; now: string }
 export type Observation = {
   evidenceId: string
-  sentiment: 'positive' | 'negative' | 'mixed' | 'neutral'
+  sentiment: Sentiment | 'review'
   theme: string
   excerpt: string
   action?: string
@@ -87,6 +89,7 @@ export type Finding = {
 }
 export type Analysis = {
   rankingVersion?: number
+  focus?: { ids: string[]; count: number; themes: string[]; marketCount: number }
   model: string
   generatedAt: string
   findings: Finding[]
@@ -94,10 +97,7 @@ export type Analysis = {
   summary: string
 }
 export type Role = 'owner' | 'analyst' | 'reviewer'
-export type Decision = {
-  id: string
-  findingId: string
-  title: string
+export type DecisionRecord = {
   action: 'test' | 'interview' | 'watch' | 'dismiss' | 'hold'
   status: 'planned' | 'shipped' | 'reviewed' | 'dismissed' | 'invalidated'
   owner: string
@@ -114,9 +114,23 @@ export type Decision = {
   followUp?: string
   numerator?: number
   denominator?: number
-  evidenceIds: string[]
   reviewer: string
-  reviews?: { date: string; result: string; numerator?: number; denominator?: number; followUp: string }[]
+  reviews?: {
+    date: string
+    result: string
+    numerator?: number
+    denominator?: number
+    followUp: string
+    nextDue?: string
+  }[]
+}
+export type Decision = DecisionRecord & {
+  id: string
+  findingId: string
+  title: string
+  evidenceIds: string[]
+  corrections?: { at: string; by: string; previous: DecisionRecord }[]
+  evidenceChanges?: { at: string; evidenceId: string; revision: number; fields: string[] }[]
 }
 export type Run = {
   market?: { country: string; matched: number; other: number; unknown: number }
@@ -192,7 +206,7 @@ export type Snapshot = {
 export type Act = (
   action: string,
   params?: Record<string, unknown>,
-) => Promise<{ message?: string; run?: Run; key?: string; markdown?: string }>
+) => Promise<{ message?: string; run?: Run; key?: string; markdown?: string; savedId?: string }>
 export type ControlProps = {
   data: Snapshot
   act: Act

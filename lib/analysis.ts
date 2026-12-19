@@ -1,8 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { AnalysisInput, Analysis, Evidence, Observation, Finding } from './types'
+import { matchQuestion } from './focus'
 import { MODEL } from './ai/model'
 import { topics } from './ai/topics'
-import { observe, identify, unclassified, unknown, excluded, sections } from './ai/observations'
+import { observe, identify, manualObservation, sections } from './ai/observations'
+import { contextOnly, excluded, unclassified, unknown } from './classification'
 import { compact, reviewTrends } from './ai/trends'
 
 type Entry = { e: Evidence; o: Observation }
@@ -111,7 +113,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
       label(unresolved.length, 'neutral report') +
       ' in the focus market for missed praise or criticism.'
   if (event)
-    summary += ' Related first-party count of ' + event.e.numerator + ' in ' + event.e.denominator + '.'
+    summary += ' Separate first-party count of ' + event.e.numerator + ' in ' + event.e.denominator + '.'
   else if (reports.length) summary += ' No matching first-party event.'
   else summary = 'Context only. Ask customers how the change affected their task.'
   if (focus.length < friction.length || marketPraise.length < praise.length)
@@ -167,12 +169,12 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
   }
 }
 
-const rankingVersion = 3
+const rankingVersion = 4
 function compile(input: AnalysisInput, rows: Evidence[], observations: Observation[]): Analysis {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const groups = new Map<string, Entry[]>()
   for (const o of observations) {
-    if (o.theme === unclassified || o.theme === unknown) continue
+    if (o.theme === unclassified || o.theme === unknown || o.theme === contextOnly) continue
     const items = groups.get(o.theme) ?? []
     items.push({ o, e: byId.get(o.evidenceId)! })
     groups.set(o.theme, items)
@@ -181,24 +183,22 @@ function compile(input: AnalysisInput, rows: Evidence[], observations: Observati
     .map(([t, items]) => finding(input, rows, t, items))
     .sort((a, b) => b.score - a.score)
     .map((r) => r.item)
-  const leader = findings[0]
+  const focus = matchQuestion(input.product, findings, rows)
+  const relevant = new Set(focus.ids)
+  findings.sort((a, b) => Number(relevant.has(b.id)) - Number(relevant.has(a.id)))
   const skipped = observations.filter((o) => o.theme === unknown || o.theme === unclassified).length
-  const summary = leader
-    ? label(rows.length, 'record') +
-      ' reviewed. ' +
-      label(findings.length, 'theme') +
-      ' identified. ' +
-      (leader.recommendation === 'test'
-        ? 'First test'
-        : leader.recommendation === 'interview'
-          ? 'Explore first'
-          : 'Watch first') +
-      ' — ' +
-      leader.title +
-      '.'
-    : 'Hold the decision until there is relevant, authorized feedback.'
+  const summary =
+    label(rows.length, 'record') +
+    ' reviewed. ' +
+    label(findings.length, 'theme') +
+    ' identified. ' +
+    label(focus.count, 'feedback item') +
+    ' linked to this question in ' +
+    input.product.country +
+    '.'
   return {
     rankingVersion,
+    focus,
     model: MODEL,
     generatedAt: input.now,
     findings,
@@ -238,6 +238,11 @@ export function validateAnalysis(input: AnalysisInput, result: Analysis): void {
   for (const o of result.observations) {
     const row = byId.get(o.evidenceId)
     if (!row || !o.excerpt || !row.text.includes(o.excerpt) || o.excerpt.length > 260) return fail()
+    if (row.classification) {
+      if (grouped.has(row.id) || !isDeepStrictEqual(o, manualObservation(row))) return fail()
+      grouped.set(row.id, new Set([o.theme]))
+      continue
+    }
     const spans = sections(row)
     if (spans.length ? !spans.includes(o.excerpt) : row.text.slice(0, 260) !== o.excerpt) return fail()
     const t = topics.find((t) => t.theme === o.theme)
@@ -259,6 +264,7 @@ export function validateAnalysis(input: AnalysisInput, result: Analysis): void {
   if (grouped.size !== rows.length) return fail()
   for (const o of result.observations) {
     const row = byId.get(o.evidenceId)!
+    if (row.classification) continue
     if (!isDeepStrictEqual(o, observe(row, o.theme, o.excerpt, grouped.get(row.id)!.size === 1)))
       return fail()
   }

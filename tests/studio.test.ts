@@ -461,7 +461,7 @@ test('portfolio separates sample and private work, suppresses expired conclusion
   assert.equal(current.demo, false)
   assert.equal(current.overview?.evidence, 1)
   assert.equal(current.overview?.planned, 1)
-  assert.equal(current.overview?.top, w.analysis?.findings[0].title)
+  assert.equal(current.overview?.top, 'Test · Correction costs')
   const scoped = await snapshot(invited.identity)
   assert.equal(scoped.workspaces.length, 1)
   assert.equal(scoped.workspaces[0].overview, undefined)
@@ -492,4 +492,54 @@ test('an agreement renewal cannot claim a longer backfilled history or remove a 
   w = (await action(w, 'policy', { ...policy, retentionDays: 100, expires: date(366) })).data.workspace
   assert.equal(w.sources[0].since, undefined)
   assert.equal(w.evidence[0].expiresAt, expiry)
+})
+
+test('manual classification requires an authorized editor, survives a version change and expires with the record', async () => {
+  const base = await fresh()
+  const record = {
+    ...note,
+    language: 'es',
+    text: 'No puedo iniciar sesión después de restablecer mi contraseña.',
+  }
+  const saved = await action(base, 'note', { record, consent: true })
+  let w = saved.data.workspace
+  const id = w.evidence[0].id
+  assert.equal(saved.savedId, id)
+  assert.equal(w.analysis?.observations[0].sentiment, 'review')
+  const { identity: analyst } = await joinAs(w, 'analyst')
+  const { identity: reviewer } = await joinAs(w, 'reviewer')
+  const label = { id, sentiment: 'negative', theme: 'Account access' }
+  await assert.rejects(() => action(w, 'classify', label, reviewer), errorStatus(403))
+  await assert.rejects(() => action(w, 'classify', { ...label, theme: 'Forged' }), /available topic/)
+  await assert.rejects(() => action(w, 'classify', { ...label, sentiment: 'malformed' }))
+  await assert.rejects(
+    () => action(w, 'note', { record: { ...record, classification: label }, consent: true }),
+    /Unexpected/,
+  )
+  w = (await action(w, 'classify', label, analyst)).data.workspace
+  const classification = w.evidence[0].classification
+  assert.equal(classification?.by, analyst.name)
+  assert.equal(w.analysis?.observations[0].sentiment, 'negative')
+  assert.equal(w.analysis?.findings[0].theme, 'Account access')
+  w = (await action(w, 'analyze')).data.workspace
+  assert.deepEqual(w.evidence[0].classification, classification)
+  assert.equal(w.analysis?.observations[0].sentiment, 'negative')
+  w = (await action(w, 'toggle', { id: 'manual' })).data.workspace
+  assert.equal(w.analysis?.findings.length, 0)
+  await assert.rejects(() => action(w, 'classify', label), /paused/)
+  w = (await action(w, 'toggle', { id: 'manual' })).data.workspace
+  const version = { ...record, version: '1.0.1' }
+  w = (await action(w, 'edit', { id, record: version, consent: true })).data.workspace
+  assert.deepEqual(w.evidence[0].classification, classification)
+  w = (await action(w, 'note', { record: version, consent: true })).data.workspace
+  assert.deepEqual(w.evidence[0].classification, classification)
+  w = (
+    await action(w, 'edit', { id, record: { ...version, text: 'Ya puedo iniciar sesión.' }, consent: true })
+  ).data.workspace
+  assert.equal(w.evidence[0].classification, undefined)
+  assert.equal(w.analysis?.observations[0].sentiment, 'review')
+  w = (await action(w, 'classify', { ...label, sentiment: 'positive' })).data.workspace
+  w = (await action(w, 'delete', { id })).data.workspace
+  assert.equal(w.evidence.length, 0)
+  assert.equal(w.analysis, undefined)
 })

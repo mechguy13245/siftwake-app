@@ -1,13 +1,24 @@
+import { currentDecision, decisionNames, decisionSummary, inScope, questionGap } from '../brief'
 import { quality, recordRun as recordEvaluation } from './diagnostics'
 import { withResearchTrace, type ResearchMetrics } from '../mastra'
 import { randomUUID } from 'node:crypto'
 import type { State } from './db'
-import type { Evidence, RecordInput, Source, Run, AnalysisInput, Decision } from '../types'
+import type {
+  Evidence,
+  RecordInput,
+  Source,
+  Run,
+  AnalysisInput,
+  Decision,
+  DecisionRecord,
+  Finding,
+} from '../types'
 import { expect, Problem } from './db'
 import { analyze, analysisRulesChanged, validateAnalysis } from '../analysis'
 import { normalize, configured, scan } from '../collect'
 import { SourceError } from '../connectors/records'
 import { date, iso, day } from './example'
+import { evidenceImpact } from '../decisions'
 import { z } from 'zod'
 
 export function approvedConfig(w: State, s: Source) {
@@ -33,12 +44,24 @@ export function windowChanged(w: State) {
       analysisRulesChanged(currentInput(w), w.analysis))
   )
 }
+export function noteEvidenceChange(w: State, e: Evidence, fields: string[]) {
+  const change = { at: iso(), evidenceId: e.id, revision: e.revision, fields }
+  for (const d of w.decisions) {
+    if (!d.evidenceIds.includes(e.id)) continue
+    d.evidenceChanges ??= []
+    d.evidenceChanges.push(change)
+  }
+  delete w.analysis
+  delete w.approved
+}
 function invalidate(w: State, ids: Set<string>) {
   for (const d of w.decisions)
     if (d.evidenceIds.some((id) => ids.has(id))) {
       Object.assign(d, {
         title: 'Source changed or removed',
         status: 'invalidated',
+        owner: '',
+        due: '',
         notes: '',
         hypothesis: '',
         test: '',
@@ -48,6 +71,9 @@ function invalidate(w: State, ids: Set<string>) {
         evidenceIds: [],
       })
       delete d.reviews
+      delete d.corrections
+      delete d.evidenceChanges
+      delete d.shippedAt
       delete d.followUp
       delete d.result
       delete d.numerator
@@ -149,12 +175,6 @@ const fingerprint = (e: RecordInput) =>
     e.text.trim().toLowerCase().replace(/\s+/g, ' '),
     e.kind === 'event' ? [e.date, e.numerator, e.denominator] : null,
   ])
-function same(a: Evidence, b: RecordInput) {
-  const { id, sourceId, revision, importedAt, expiresAt, ...input } = a
-  return Object.keys({ ...input, ...b }).every(
-    (k) => input[k as keyof RecordInput] === b[k as keyof RecordInput],
-  )
-}
 // A renewal only affects new records. Editing must never extend a retained copy.
 export function expiry(s: Source, importedAt: string, observed: string, previous?: string) {
   const start =
@@ -225,10 +245,11 @@ export function ingest(
     const id = editing || matched || randomUUID()
     const old = records.get(id)
     const hash = fingerprint(row)
-    if ((old && same(old, row)) || (seen.has(hash) && seen.get(hash) !== id)) {
+    const impact = old && evidenceImpact(old, row)
+    if ((impact && !impact.fields.length) || (seen.has(hash) && seen.get(hash) !== id)) {
       if (editing && seen.get(hash) !== id)
         throw new Problem('Another record already contains this feedback.')
-      if (old && !same(old, row)) {
+      if (old && impact?.fields.length) {
         invalidate(w, new Set([id]))
         records.delete(id)
         seen.delete(fingerprint(old))
@@ -262,8 +283,12 @@ export function ingest(
       importedAt,
       expiresAt,
     }
-    if (old) {
-      invalidate(w, new Set([id]))
+    if (old && impact) {
+      if (impact.invalidates) invalidate(w, new Set([id]))
+      else {
+        if (old.classification && old.language === row.language) e.classification = old.classification
+        noteEvidenceChange(w, e, impact.fields)
+      }
       seen.delete(fingerprint(old))
       if (old.externalId) ext.delete(old.externalId)
       run.updated++
@@ -334,11 +359,11 @@ export async function synchronize(w: State, s: Source) {
 const sentence = z.string().trim().max(1200).default('')
 export const identifier = z.string().min(1).max(128)
 export const name = z.string().trim().min(1).max(70)
+const optionalDate = z.union([z.iso.date(), z.literal('')]).default('')
 const decisionInput = z.object({
-  findingId: identifier,
   actionTaken: z.enum(['test', 'interview', 'watch', 'dismiss', 'hold']),
   owner: z.string().trim().max(70).default(''),
-  due: z.union([z.iso.date(), z.literal('')]).default(''),
+  due: optionalDate,
   hypothesis: sentence,
   test: sentence,
   metric: sentence,
@@ -346,47 +371,117 @@ const decisionInput = z.object({
   guardrail: sentence,
   notes: sentence,
 })
-export function decide(w: State, raw: unknown, reviewer: string) {
-  ensureBrief(w)
-  const p = decisionInput.parse(raw)
-  const f = w.analysis!.findings.find((f) => f.id === p.findingId)
-  expect(f, 'Finding unavailable.', 404)
-  const freeze = p.actionTaken === 'dismiss' || p.actionTaken === 'hold'
+function decisionPlan(p: z.infer<typeof decisionInput>, f?: Finding) {
+  const action = p.actionTaken
+  const freeze = action === 'dismiss' || action === 'hold'
   if (freeze) expect(p.notes, 'Enter a reason for this decision.')
   else expect(p.owner && p.due, 'Choose an owner and due date.')
-  const d: Decision = {
+  if (action === 'watch') expect(p.test, 'Enter what you will monitor.')
+  if (action === 'interview') expect(p.test, 'Enter who you will interview.')
+  const experiment = action === 'test'
+  const plan = {
+    action,
+    owner: freeze ? '' : p.owner,
+    due: freeze ? '' : p.due,
+    hypothesis: experiment ? p.hypothesis || f?.hypothesis || '' : '',
+    test: freeze ? '' : p.test || f?.test || '',
+    metric: experiment ? p.metric || f?.metric || '' : '',
+    baseline: experiment ? p.baseline : '',
+    guardrail: experiment ? p.guardrail || f?.guardrail || '' : '',
+    notes: p.notes,
+  }
+  if (experiment)
+    expect(plan.test && plan.metric && plan.hypothesis, 'Enter a hypothesis, plan and success metric.')
+  return plan
+}
+function initialStatus(action: Decision['action']) {
+  return action === 'dismiss' || action === 'hold' ? 'dismissed' : 'planned'
+}
+export function decide(w: State, raw: unknown, reviewer: string) {
+  ensureBrief(w)
+  const p = decisionInput.extend({ findingId: identifier }).parse(raw)
+  const f = w.analysis!.findings.find((f) => f.id === p.findingId)
+  expect(f, 'Finding unavailable.', 404)
+  w.decisions.unshift({
+    ...decisionPlan(p, f),
     id: randomUUID(),
     title: f.title,
-    action: p.actionTaken,
     findingId: f.id,
-    status: freeze ? 'dismissed' : 'planned',
-    owner: p.owner,
-    due: p.due,
-    hypothesis: p.hypothesis || f.hypothesis,
-    test: p.test || f.test,
-    metric: p.metric || f.metric,
-    baseline: p.baseline,
-    guardrail: p.guardrail || f.guardrail,
-    notes: p.notes,
+    status: initialStatus(p.actionTaken),
     createdAt: iso(),
     evidenceIds: [...new Set([...f.evidenceIds, ...f.counterIds])],
     reviewer,
+  })
+  delete w.approved
+}
+function launchDate(raw: unknown) {
+  const value = z.iso.date().parse(raw)
+  expect(value <= date(), 'Launch date cannot be in the future.')
+  return new Date(value).toISOString()
+}
+export function correctDecision(w: State, raw: unknown, by: string) {
+  const p = decisionInput.extend({ id: identifier, shippedAt: optionalDate.optional() }).parse(raw)
+  const index = w.decisions.findIndex((item) => item.id === p.id)
+  const d = w.decisions[index]
+  expect(d && d.status !== 'invalidated', 'Decision unavailable.', 404)
+  const plan = decisionPlan(p)
+  const { id, title, findingId, evidenceIds, evidenceChanges, corrections = [], ...previous } = d
+  const sameAction = previous.action === plan.action
+  const sameTest = sameAction && plan.action === 'test'
+  let shippedAt = sameTest ? previous.shippedAt : undefined
+  if (sameTest && shippedAt && p.shippedAt !== undefined && p.shippedAt !== shippedAt.slice(0, 10)) {
+    shippedAt = p.shippedAt ? launchDate(p.shippedAt) : undefined
+    expect(
+      !shippedAt || !previous.reviews?.some((r) => r.date < shippedAt!),
+      'The launch must be on or before the first outcome.',
+    )
   }
-  w.decisions.unshift(d)
+  // Changing course or undoing a launch moves its results to history, never to the new plan.
+  const keepResults = sameAction && (!sameTest || !!shippedAt)
+  const next: DecisionRecord = {
+    ...(keepResults ? previous : {}),
+    ...plan,
+    status: shippedAt ? previous.status : initialStatus(plan.action),
+    shippedAt,
+    createdAt: previous.createdAt,
+    reviewer: previous.reviewer,
+  }
+  if (keepResults) {
+    // Unchanged results remain on the active entry. Avoid copying them into each revision.
+    delete previous.reviews
+  }
+  w.decisions[index] = {
+    id,
+    title,
+    findingId,
+    evidenceIds,
+    evidenceChanges,
+    ...next,
+    corrections: [...corrections, { at: iso(), by, previous }],
+  }
+  delete w.approved
 }
 export function advance(w: State, p: Record<string, unknown>) {
   const d = w.decisions.find((item) => item.id === p.id)
-  expect(d, 'Decision unavailable.', 404)
+  expect(d && d.status !== 'invalidated', 'Decision unavailable.', 404)
   if (p.action === 'ship') {
-    expect(d.status === 'planned', 'Only a planned test can be started.')
-    d.shippedAt = iso()
+    expect(d.action === 'test' && d.status === 'planned', 'Only a planned test can be started.')
+    d.shippedAt = launchDate(p.shippedAt ?? date())
     d.status = 'shipped'
+    delete w.approved
     return
   }
-  expect(
-    d.shippedAt && (d.status === 'shipped' || d.status === 'reviewed'),
-    'Start a test before recording results.',
-  )
+  const checkin = p.action === 'checkin'
+  if (checkin)
+    expect(d.action === 'watch' || d.action === 'interview', 'Choose a watch or interview decision.')
+  else
+    expect(
+      p.action === 'outcome' &&
+        d.action === 'test' &&
+        d.shippedAt &&
+        (d.status === 'shipped' || d.status === 'reviewed'),
+      'Start a test before recording results.',
+    )
   const item = z
     .object({
       result: z.string().trim().min(1).max(1200),
@@ -401,14 +496,19 @@ export function advance(w: State, p: Record<string, unknown>) {
       : item.denominator && item.numerator <= item.denominator,
     'Provide valid counts for both fields.',
   )
-  expect(item.followUp, 'Enter a next step for this outcome.')
+  if (checkin) {
+    const nextDue = optionalDate.parse(p.nextDue)
+    expect(!nextDue || nextDue >= date(), 'Choose today or a later date for the next check-in.')
+    d.due = nextDue
+  } else expect(item.followUp, 'Enter a next step for this outcome.')
   d.reviews ??= []
-  d.reviews.push({ date: iso(), ...item })
+  d.reviews.push({ date: iso(), ...item, ...(checkin && { nextDue: d.due }) })
   d.numerator = item.numerator
   d.denominator = item.denominator
-  d.status = 'reviewed'
+  d.status = checkin && d.due ? 'planned' : 'reviewed'
   d.result = item.result
   d.followUp = item.followUp
+  delete w.approved
 }
 export function markdown(w: State) {
   ensureBrief(w)
@@ -428,7 +528,15 @@ export function markdown(w: State) {
   const observations = new Map(a.observations.map((o) => [o.theme + '|' + o.evidenceId, o.excerpt]))
   const records = new Map(w.evidence.map((e) => [e.id, e]))
   const names = new Map(w.sources.map((s) => [s.id, clean(s.name)]))
-  const shown = a.findings.slice(0, 3)
+  const shown = a.findings
+  const references = new Map<string, number>()
+  const readableDate = (value: string) =>
+    new Date(value).toLocaleDateString('en-US', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      year: 'numeric',
+      month: 'short',
+    })
   const coverage = w.sources
     .filter((s) => s.enabled)
     .map(
@@ -443,9 +551,14 @@ export function markdown(w: State) {
       : '**Private report. Respect source agreements.**',
     clean(w.product.question),
     'Focus market ' + w.product.country + ' · Decision due ' + w.product.due,
-    'Generated with Siftwake · ' + a.generatedAt + ' · ' + a.model + ' · Revision ' + w.revision,
-    'Reviewed by ' + clean(w.approved!.by) + ' on ' + w.approved!.at,
+    'Reviewed by ' +
+      clean(w.approved!.by) +
+      ' on ' +
+      readableDate(w.approved!.at) +
+      ' · Revision ' +
+      w.revision,
     clean(a.summary),
+    ...(questionGap(w) ? ['**More evidence needed** — ' + clean(questionGap(w))] : []),
     'Sources in scope — ' + coverage.join(', ') + '. Selected records cannot establish a population rate.',
     'Showing ' +
       shown.length +
@@ -454,15 +567,30 @@ export function markdown(w: State) {
       ' findings with selected evidence. Review all supporting records in the studio before acting.',
   ]
   for (const f of shown) {
-    out.push(
-      '## ' + clean(f.title),
-      clean(f.summary),
-      'Next step • ' + f.recommendation + ' · ' + f.confidence + ' evidence strength',
-      'Hypothesis — ' + clean(f.hypothesis),
-      'Test — ' + clean(f.test),
-      'Measure — ' + clean(f.metric),
-      'Guardrail — ' + clean(f.guardrail),
-    )
+    const decision = currentDecision(w, f)
+    const relevant = inScope(w, f)
+    out.push('## ' + (relevant ? '' : 'Other topic · ') + clean(f.theme), clean(f.summary))
+    if (!relevant)
+      out.push('Context only. This feedback does not answer the current question in this market.')
+    if (decision) {
+      out.push(
+        '**Team decision — ' + decisionNames[decision.action] + '** · ' + clean(decision.reviewer),
+        ...decisionSummary(decision).map(clean),
+      )
+      if (decision.action === 'test' && decision.metric)
+        out.push('Measure — ' + clean(decision.metric), 'Also check — ' + clean(decision.guardrail))
+      if (decision.evidenceChanges?.length)
+        out.push('Supporting details changed. Recheck the decision against the latest evidence.')
+    } else if (relevant) {
+      out.push(
+        'Suggested action — ' + f.recommendation + ' · ' + f.confidence + ' evidence strength',
+        clean(f.title),
+        'Possible explanation — ' + clean(f.hypothesis),
+        'Suggested approach — ' + clean(f.test),
+        'Measure — ' + clean(f.metric),
+        'Also check — ' + clean(f.guardrail),
+      )
+    }
     const alert = f.trends.find((t) => t.alert)
     if (alert) {
       const stamp = (days: number) =>
@@ -506,9 +634,10 @@ export function markdown(w: State) {
       const e = records.get(id)!
       const excerpt = observations.get(f.theme + '|' + id)
       expect(excerpt && e.text.includes(excerpt), 'Rebuild the brief before exporting.', 409)
+      if (!references.has(id)) references.set(id, references.size + 1)
       out.push(
         '- ' +
-          (f.counterIds.includes(id) ? 'Counterpoint' : 'Evidence') +
+          (f.counterIds.includes(id) ? 'Positive experience' : 'Evidence') +
           ' · ' +
           clean(e.product) +
           ' · ' +
@@ -520,10 +649,8 @@ export function markdown(w: State) {
           ' · ' +
           e.date.slice(0, 10) +
           (e.version ? ' · v' + clean(e.version) : '') +
-          ' · ' +
-          e.id +
-          ' r' +
-          e.revision +
+          ' · Source ' +
+          references.get(id) +
           (e.kind === 'event' ? ' · ' + e.numerator + '/' + e.denominator : '') +
           ' — ' +
           clean(excerpt) +
@@ -531,5 +658,12 @@ export function markdown(w: State) {
       )
     }
   }
+  out.push(
+    '## References',
+    'Analyzed with ' + clean(a.model) + ' on ' + readableDate(a.generatedAt) + '.',
+    [...references]
+      .map(([id, n]) => n + '. ' + clean(id) + ' · record revision ' + records.get(id)!.revision)
+      .join('\n'),
+  )
   return out.join('\n\n')
 }
