@@ -9,7 +9,7 @@ import {
   Rocket,
   TimerReset,
 } from 'lucide-react'
-import { checkpoints } from '../lib/checkpoints'
+import { checkpointDay, checkpoints } from '../lib/checkpoints'
 import type { Decision, Evidence, Finding } from '../lib/types'
 import { Modal, Empty, Chip, actions, iso, formatDate, formatCount, ErrorText } from './ui'
 import { EvidenceList, type EvidenceProps } from './Evidence'
@@ -18,7 +18,7 @@ const decisionActions = { ...actions, dismiss: 'Dismiss' }
 const statuses = {
   planned: { label: 'Planned', tone: 'neutral' },
   shipped: { label: 'Shipped', tone: 'watch' },
-  reviewed: { label: 'Reviewed', tone: 'positive' },
+  reviewed: { label: 'Outcome recorded', tone: 'neutral' },
   held: { label: 'On hold', tone: 'neutral' },
   dismissed: { label: 'Dismissed', tone: 'neutral' },
   invalidated: { label: 'Invalidated', tone: 'negative' },
@@ -27,6 +27,32 @@ const statuses = {
 // Holds share the persisted dismissed status until their evidence is invalidated.
 function displayStatus(d: Decision) {
   return d.action === 'hold' && d.status === 'dismissed' ? 'held' : d.status
+}
+
+function decisionTiming(d: Decision) {
+  const schedule = checkpoints(d)
+  if (!schedule.length)
+    return d.status === 'planned' && d.due ? 'Due ' + formatDate(d.due) : formatDate(d.createdAt)
+  const next = schedule.find((c) => !c.done && !c.missed)
+  const missed = schedule.find((c) => c.missed)
+  if (!next && !missed) return 'Follow-ups complete'
+  return [
+    missed && 'Day ' + missed.day + ' missed',
+    next
+      ? 'Day ' +
+        next.day +
+        (next.due ? ' due · ' : ' scheduled · ') +
+        formatDate(new Date(next.when).toISOString())
+      : 'Day 30 complete',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function outcomeLabel(d: Decision, date: string) {
+  if (!d.shippedAt) return 'Outcome'
+  const day = checkpointDay(d.shippedAt, Date.parse(date))
+  return day ? 'Day ' + day + ' follow-up' : 'Early outcome'
 }
 
 function fields(form: HTMLFormElement) {
@@ -226,11 +252,7 @@ export function Decisions({
             <span className="decision-main">
               <b>{d.title}</b>
               <span>
-                {[
-                  decisionActions[d.action],
-                  d.owner || d.reviewer,
-                  d.due ? 'Due ' + formatDate(d.due) : formatDate(d.createdAt),
-                ]
+                {[decisionActions[d.action], d.owner || d.reviewer, decisionTiming(d)]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
@@ -254,14 +276,14 @@ function Checkpoints({ decision: d }: { decision: Decision }) {
   if (!d.shippedAt) return null
   return (
     <div className="checkpoints">
-      {checkpoints(d).map(({ day, when, done, due }) => {
+      {checkpoints(d).map(({ day, when, done, due, missed }) => {
         return (
           <div key={day}>
             {done ? <Check size={14} /> : <Clock3 size={14} />}{' '}
             <span>
-              Day {day} · {formatDate(new Date(when).toISOString(), false)}
+              Day {day} · {formatDate(new Date(when).toISOString(), false, true)}
             </span>
-            {done ? 'Reviewed' : due ? 'Due' : 'Scheduled'}
+            {done ? 'Complete' : missed ? 'Missed' : due ? 'Due' : 'Scheduled'}
           </div>
         )
       })}
@@ -327,7 +349,7 @@ export function DecisionDetail({
       {phase === 'detail' ? (
         <div className="stack">
           <div className="muted">
-            Reviewed by {d.reviewer} on {formatDate(d.createdAt)}
+            Logged by {d.reviewer} on {formatDate(d.createdAt)}
           </div>
           {d.status === 'invalidated' && (
             <ErrorText message="Supporting evidence changed or was removed. Revisit this decision with the current brief." />
@@ -335,7 +357,7 @@ export function DecisionDetail({
           <dl className="pairs">
             {[
               ['Owner', d.owner],
-              ['Due', d.due && formatDate(d.due)],
+              [d.shippedAt ? 'Original due date' : 'Due', d.due && formatDate(d.due)],
               ['Hypothesis', d.hypothesis],
               ['Plan', d.test],
               ['Metric', d.metric],
@@ -356,7 +378,9 @@ export function DecisionDetail({
           {canReadout && <Checkpoints decision={d} />}
           {d.reviews?.map((r, i) => (
             <div key={i} className="decision-context">
-              <b>Outcome · {formatDate(r.date)}</b>
+              <b>
+                {outcomeLabel(d, r.date)} · {formatDate(r.date, true, true)}
+              </b>
               <p>{r.result}</p>
               {r.denominator != null && r.numerator != null && (
                 <p>
@@ -396,6 +420,11 @@ export function DecisionDetail({
             ) : (
               <>
                 <p className="muted">{d.metric}</p>
+                {d.shippedAt && !checkpointDay(d.shippedAt, Date.now()) && (
+                  <p className="footnote">
+                    Early outcomes stay in the log. Both follow-ups will still be scheduled.
+                  </p>
+                )}
                 <label className="field">
                   Result
                   <textarea

@@ -1,11 +1,26 @@
 import type { Decision } from './types'
 
-export function checkpoints(d: Decision) {
-  if (!d.shippedAt || d.status === 'invalidated') return []
-  const shipped = Date.parse(d.shippedAt)
-  return [7, 30].map((day) => {
-    const when = shipped + day * 86400000
-    const done = !!d.reviews?.some((r) => Date.parse(r.date) >= when)
-    return { day, when, done, due: !done && when <= Date.now() }
+const dayMs = 86_400_000
+const days = [7, 30] as const
+
+// Each outcome belongs to at most one window. Early outcomes stay in the log.
+export function checkpointDay(shippedAt: string, at: number) {
+  const elapsed = at - Date.parse(shippedAt)
+  return days.findLast((day) => elapsed >= day * dayMs)
+}
+
+export function checkpoints({
+  shippedAt,
+  status,
+  reviews,
+}: Pick<Decision, 'shippedAt' | 'status' | 'reviews'>) {
+  if (!shippedAt || status === 'invalidated') return []
+  const active = checkpointDay(shippedAt, Date.now())
+  const completed = new Set(reviews?.map((r) => checkpointDay(shippedAt, Date.parse(r.date))))
+  return days.map((day) => {
+    const when = Date.parse(shippedAt) + day * dayMs
+    const done = completed.has(day)
+    const missed = !done && active !== undefined && active > day
+    return { day, when, done, missed, due: !done && active === day }
   })
 }

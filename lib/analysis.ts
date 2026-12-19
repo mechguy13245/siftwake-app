@@ -59,8 +59,10 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
   const external = focus.length > own.length
   const observedFriction = observed.find((r) => r.o.barrier && r.e.numerator! > 0)
   const products = new Set(friction.map((r) => compact(r.e.product))).size
-  const verified = !!observedFriction && external
-  const compelling = verified || (own.length >= 2 && external)
+  // One observed failure, even with many competitor reports, cannot stand in
+  // for repeated reports from customers using the team's own product.
+  const compelling = own.length >= 2 && external
+  const corroborated = compelling && (observedFriction?.e.numerator ?? 0) >= 2
   // Keep other markets visible as context, but don't let them tip the decision
   // for the selected market, either by drowning out praise or suppressing a test.
   const marketPraise = praise.filter((r) => r.e.country === input.product.country)
@@ -86,7 +88,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
         ? 'interview'
         : 'watch'
   const confidence: Finding['confidence'] =
-    test && verified && focus.length >= 3 ? 'high' : topic && severe && focus.length >= 2 ? 'medium' : 'low'
+    test && corroborated ? 'high' : topic && severe && focus.length >= 2 ? 'medium' : 'low'
   const trends = reviewTrends(input, rows, new Set(group.map((r) => r.e.id)))
   const ids = new Set(praise.map((r) => r.e.id))
   // Only contrast strictly positive accounts with a stated obstacle. A
@@ -133,7 +135,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
     trends,
   }
   const focusProducts = new Set(focus.map((r) => compact(r.e.product))).size
-  const tier = verified
+  const tier = corroborated
     ? 5
     : own.length >= 2
       ? 4
@@ -155,6 +157,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
   }
 }
 
+const rankingVersion = 2
 function compile(input: AnalysisInput, rows: Evidence[], observations: Observation[]): Analysis {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const groups = new Map<string, Entry[]>()
@@ -185,6 +188,7 @@ function compile(input: AnalysisInput, rows: Evidence[], observations: Observati
       '.'
     : 'Hold the decision until there is relevant, authorized feedback.'
   return {
+    rankingVersion,
     model: MODEL,
     generatedAt: input.now,
     findings,
@@ -198,6 +202,21 @@ export async function analyze(input: AnalysisInput): Promise<Analysis> {
   const rows = authorized(input)
   const observations = await identify(rows)
   return compile(input, rows, observations)
+}
+
+// Legacy approvals survive if the visible result still matches today's rules.
+// Reuse saved topic assignments, without running inference during a read.
+export function eventRankingChanged(input: AnalysisInput, saved: Analysis) {
+  if (saved.rankingVersion === rankingVersion || !input.evidence.some((e) => e.kind === 'event')) return false
+  const atSave = { ...input, now: saved.generatedAt }
+  try {
+    return !isDeepStrictEqual(
+      saved.findings,
+      compile(atSave, authorized(atSave), saved.observations).findings,
+    )
+  } catch {
+    return true
+  }
 }
 
 // Rebuild every count, claim, experiment and source reference before using
@@ -236,5 +255,7 @@ export function validateAnalysis(input: AnalysisInput, result: Analysis): void {
     if (!isDeepStrictEqual(o, observe(row, o.theme, o.excerpt, grouped.get(row.id)!.size === 1)))
       return fail()
   }
-  if (!isDeepStrictEqual(result, compile(input, rows, result.observations))) return fail()
+  const expected = compile(input, rows, result.observations)
+  if (result.rankingVersion === undefined) delete expected.rankingVersion
+  if (!isDeepStrictEqual(result, expected)) return fail()
 }

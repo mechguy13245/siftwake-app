@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { analyze, validateAnalysis } from '../lib/analysis'
+import { analyze, eventRankingChanged, validateAnalysis } from '../lib/analysis'
+import { organize } from '../components/analysisView'
 import { embed } from '../lib/ai/model'
 import { reviewTrends, retainsWindow } from '../lib/ai/trends'
 import { example } from '../lib/server/example'
@@ -95,6 +96,29 @@ test('studio fixtures lead to different product decisions, conflict stays visibl
     validateAnalysis(input, JSON.parse(JSON.stringify(a)))
     const f = a.findings[0]
     assert.equal(f.theme, expected)
+    if (id === 'demo-vidlash') {
+      assert.equal(input.evidence.length, 37)
+      assert.deepEqual(
+        a.findings
+          .slice(0, 3)
+          .map((x) => [
+            x.theme,
+            x.evidenceIds.length + x.counterIds.length,
+            x.counterIds.length,
+            x.recommendation,
+          ]),
+        [
+          ['Correction costs', 13, 2, 'test'],
+          ['Creative control', 8, 3, 'test'],
+          ['Export & delivery', 6, 1, 'test'],
+        ],
+      )
+      assert.match(f.summary, /7 friction reports across 3 products/)
+      const old = structuredClone(a)
+      delete old.rankingVersion
+      assert.equal(eventRankingChanged(input, old), false)
+      validateAnalysis(input, old)
+    }
     assert.ok(f.counterIds.length > 0)
     assert.ok(f.evidenceIds.length > 0)
     assert.ok(!f.counterIds.some((id) => f.evidenceIds.includes(id)))
@@ -118,7 +142,12 @@ test('a single review suggests research only, separates outcomes, intent and wor
   assert.equal(a.findings[0].theme, 'Export & delivery')
 })
 test('a split review keeps praise and criticism by topic', async () => {
-  const a = await analyze(fixture(['I love the fast loading but I cannot export my finished video.']))
+  const input = fixture(['I love the fast loading but I cannot export my finished video.'])
+  const a = await analyze(input)
+  const index = organize({ ...example('demo-vidlash'), evidence: input.evidence, analysis: a })
+  assert.equal(index.tally(input.evidence).mixed, 1)
+  assert.equal(index.tally(input.evidence, 'Processing speed').positive, 1)
+  assert.equal(index.tally(input.evidence, 'Export & delivery').negative, 1)
   assert.equal(a.observations.length, 2)
   assert.equal(a.observations.find((o) => o.theme === 'Processing speed')?.sentiment, 'positive')
   assert.equal(a.observations.find((o) => o.theme === 'Export & delivery')?.sentiment, 'negative')
@@ -292,4 +321,37 @@ test('credit complaints without correction evidence cannot trigger an edit exper
   input.evidence[2].product = 'Another product'
   const a = await analyze(input)
   assert.ok(a.findings.every((f) => f.recommendation !== 'test'))
+})
+
+test('observed counts cannot substitute for repeated local reports about our own product', async () => {
+  const input = fixture([
+    'My download failed on the last step.',
+    'I cannot download my file.',
+    'My download failed again.',
+    'Creators abandoned a download after it failed.',
+  ])
+  for (const row of input.evidence.slice(0, 3)) row.product = 'Rival'
+  const event = input.evidence[3]
+  Object.assign(event, { kind: 'event', numerator: 1, denominator: 100000 })
+  const a = await analyze(input)
+  const f = a.findings[0]
+  assert.match(f.summary, /first-party count of 1 in 100000/)
+  assert.equal(f.recommendation, 'interview')
+  assert.equal(f.confidence, 'medium')
+  const stale = structuredClone(a)
+  delete stale.rankingVersion
+  stale.findings[0].recommendation = 'test'
+  stale.findings[0].confidence = 'high'
+  assert.equal(eventRankingChanged(input, stale), true)
+  assert.throws(() => validateAnalysis(input, stale))
+  input.evidence[0].product = 'Shop'
+  input.evidence[1].product = 'Shop'
+  const b = await analyze(input)
+  assert.equal(b.findings[0].recommendation, 'test')
+  assert.equal(b.findings[0].confidence, 'medium')
+  event.numerator = 10
+  event.denominator = 55
+  assert.equal((await analyze(input)).findings[0].confidence, 'high')
+  input.evidence[0].country = undefined
+  assert.equal((await analyze(input)).findings[0].recommendation, 'interview')
 })

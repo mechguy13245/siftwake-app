@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import type { Evidence, Finding, Snapshot } from '../lib/types'
 import { type Index, chartTones } from './analysisView'
-import { Badge, Empty, Chip, Modal, actions, formatCount, formatDate, toneLabels, iso } from './ui'
+import { Badge, Empty, Chip, Modal, actions, formatCount, formatDate, toneLabels, iso, kindNames } from './ui'
 import { EvidenceList } from './Evidence'
 
 type BriefProps = {
@@ -185,6 +185,64 @@ const rankLabel = {
   watch: 'What to watch',
   hold: 'Missing evidence',
 }
+function Basis({
+  finding,
+  index,
+  data,
+  detailed,
+}: {
+  finding: Finding
+  index: Index
+  data: Snapshot
+  detailed?: boolean
+}) {
+  const { product } = data.workspace
+  const rows = index.getRows([...finding.evidenceIds, ...finding.counterIds])
+  const market = rows.filter((e) => e.country === product.country)
+  const reports = market.filter((e) => e.kind !== 'event' && e.kind !== 'release')
+  const { negative, mixed, positive } = index.tally(reports, finding.theme)
+  const event = market.find(
+    (e) =>
+      e.kind === 'event' &&
+      e.product === product.name &&
+      e.numerator &&
+      index.observations.get(e.id)?.some((o) => o.theme === finding.theme && o.barrier),
+  )
+  if (detailed) {
+    const own = index.tally(
+      reports.filter((e) => e.product === product.name),
+      finding.theme,
+    )
+    const count = own.negative + own.mixed
+    return (
+      <p className="basis">
+        {product.country} friction · {count} about {product.name} · {negative + mixed - count} about
+        competitors
+        {event && (
+          <>
+            {' '}
+            <br />
+            Observed in {product.name} · “{event.text}” ({event.numerator} of {event.denominator})
+          </>
+        )}
+      </p>
+    )
+  }
+  return (
+    <p className="basis">
+      <strong>{product.country}</strong> · {formatCount(negative + mixed, 'report')} of friction · {positive}{' '}
+      positive
+      {event && (
+        <>
+          {' '}
+          · Observed barrier in {event.numerator} of {event.denominator}
+        </>
+      )}
+      {!market.length && ' · All matches are outside this market or have no country.'}
+    </p>
+  )
+}
+
 export function Brief({ data, index, view, add, openInbox, openWatch, openFinding }: BriefProps) {
   const w = data.workspace,
     a = w.analysis,
@@ -204,7 +262,17 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
   if (!w.evidence.length)
     return (
       <section className="panel">
-        <Empty title="Start your first brief" icon={<FileSearch />} body={w.product.question}>
+        <Empty
+          title="Start your first brief"
+          icon={<FileSearch />}
+          body={
+            data.user.role === 'reviewer'
+              ? w.product.question
+              : 'Start with a firsthand note about ' +
+                w.product.name +
+                '. For a comparison, add competitors to the watchlist and check permissions in Sources before importing a CSV.'
+          }
+        >
           {data.user.role !== 'reviewer' && (
             <button className="btn primary" onClick={add}>
               <Plus size={16} /> Add evidence
@@ -236,17 +304,21 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
         <article className="lead-insight">
           <div className="row priority">
             <Sparkles size={15} />
-            {top ? 'Top priority' : 'Review needed'}
+            {top ? rankLabel[top.recommendation] : 'Review needed'}
             {top && <span> / </span>}
             {top?.theme}
           </div>
           <h2>{top?.title ?? 'Gather more evidence'}</h2>
+          {top && <Basis finding={top} index={index} data={data} />}
           <p>{top?.test ?? a.summary}</p>
           {top && contra ? (
             <button className="counter-quote" onClick={() => view(contra)}>
               <Scale size={15} aria-hidden />
               <span>
-                <b>Counterpoint</b> “{contra.text}”
+                <b>
+                  Counterpoint · {contra.product} · {kindNames[contra.kind]}
+                </b>{' '}
+                “{contra.text}”
               </span>
               <ChevronRight size={14} />
             </button>
@@ -260,7 +332,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                   Review finding <ArrowRight size={15} />
                 </button>
                 <span>
-                  {formatCount(all(top).length, 'record')} · {top.confidence} confidence
+                  {all(top).length} of {new Set(a.observations.map((o) => o.evidenceId)).size} records match
                 </span>
               </>
             ) : (
@@ -298,19 +370,19 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
             >
               <option value="priority">Priority</option>
               <option value="evidence">Most evidence</option>
-              <option value="confidence">Confidence</option>
+              <option value="confidence">Evidence strength</option>
             </select>
           </div>
           <div className="f-row f-head" aria-hidden>
             <span>#</span>
             <span>Theme</span>
             <span>Evidence</span>
-            <span>Confidence</span>
+            <span>Strength</span>
             <span>Next step</span>
           </div>
           {list.map((f) => {
             const rows = all(f),
-              counts = index.tally(rows)
+              counts = index.tally(rows, f.theme)
             const reviewed = w.decisions.some((d) => d.findingId === f.id && d.status !== 'invalidated')
             const summary = chartTones
               .filter((t) => counts[t])
@@ -416,18 +488,21 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
               </div>
             </dl>
             <p>
-              Priority reflects the available evidence for a potential product decision. Confidence applies to
-              the evidence, not the probability that a proposed change will succeed. Check both sides before
-              acting.
+              Your question and alternatives guide your review. They do not change the ranking. We prioritize
+              repeated problems with your app, then problems across products. A suggested test needs at least
+              two reports of friction with your app and one with another product in {w.product.country}, with
+              more friction than praise on that topic.
             </p>
             <p>
-              A record can appear under multiple themes. Each row counts distinct supporting and opposing
-              records. Bar colors show sentiment. The chart counts each record once by its UTC date, including
-              today’s partial data.
+              High strength means a proposed test also has a matching event with at least two observed
+              occurrences of the barrier. Medium means a known topic has at least two local friction reports
+              and more friction than praise. All other findings have low strength. These labels describe
+              support for investigating a problem. They cannot predict lift.
             </p>
             <p>
-              Reviewers describe their own experiences. Reported actions cannot establish retention or the
-              effect of a change. Compare actual product events before drawing conclusions.
+              Each bar counts distinct records for that theme across markets. Negative and mixed reports count
+              as friction. Events and releases are separate from reports. One record can have different
+              sentiments on two themes. The activity chart counts the whole record once by UTC date.
             </p>
           </div>
         </Modal>
@@ -456,9 +531,15 @@ export function FindingDialog({
     counter = index.getRows(f.counterIds)
   const list = tab === 'counter' ? counter : support
   return (
-    <Modal title={f.title} overline={f.theme + ' · ' + f.confidence + ' confidence'} close={close} wide>
+    <Modal
+      title={f.title}
+      overline={f.theme + ' · ' + f.confidence + ' evidence strength'}
+      close={close}
+      wide
+    >
       <div className="stack">
         <p>{f.summary}</p>
+        <Basis finding={f} index={index} data={data} detailed />
         <dl className="pairs">
           <div>
             <dt>Hypothesis</dt>
@@ -497,7 +578,7 @@ export function FindingDialog({
         </div>
         {tab !== 'trend' ? (
           list.length ? (
-            <EvidenceList key={tab} entries={list} index={index} view={view} />
+            <EvidenceList key={tab} entries={list} index={index} view={view} theme={f.theme} />
           ) : (
             <p className="muted">No {tab === 'counter' ? 'counterpoints' : 'supporting records'} found.</p>
           )

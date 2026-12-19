@@ -4,6 +4,8 @@ A workspace can run entirely from manual notes and CSV. Automated feeds need a s
 
 ## Import a file
 
+Add the relevant products to Watchlist and check the manual policy in Sources first. A new private workspace starts with first-party internal research only. Confirm that the policy covers the intended use before importing licensed competitor material. Include a verified country when known. Only records matching the workspace market can support a test. Leave unknown countries blank and use those records as context. The import report counts the final state of distinct saved records, so repeated edits to an external ID count once in the market breakdown.
+
 Use UTF-8 CSV with one header row, 1–500 records, no more than 4,000 characters of text per record and at most 3 MB per file. Wrap comma-containing or multiline fields in double quotes. The parser rejects duplicate and unknown headers. It skips individual invalid rows and returns a row number with the reason. Malformed quoting or header errors reject the whole file.
 
 The following synthetic example belongs in the sample workspace only.

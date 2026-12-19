@@ -286,7 +286,9 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
           <Brand />
         </a>
         <h1>Studio sign in</h1>
-        <p className="muted">Enter the access key from your workspace owner.</p>
+        <p className="muted">
+          Enter the access key from your workspace owner. You can explore the sample without a key.
+        </p>
         <form
           className="stack"
           onSubmit={(e) => {

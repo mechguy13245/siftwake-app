@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { State } from './db'
 import type { Evidence, RecordInput, Source, Run, AnalysisInput, Decision } from '../types'
 import { expect, Problem } from './db'
-import { analyze, validateAnalysis } from '../analysis'
+import { analyze, eventRankingChanged, validateAnalysis } from '../analysis'
 import { normalize, configured, scan } from '../collect'
 import { SourceError } from '../connectors/records'
 import { date, iso, day } from './example'
@@ -28,8 +28,9 @@ export function needsPurge(w: State) {
 export function windowChanged(w: State) {
   return (
     !!w.analysis &&
-    w.analysis.generatedAt.slice(0, 10) !== date() &&
-    w.analysis.findings.some((f) => f.trends.some((t) => t.alert))
+    ((w.analysis.generatedAt.slice(0, 10) !== date() &&
+      w.analysis.findings.some((f) => f.trends.some((t) => t.alert))) ||
+      eventRankingChanged(currentInput(w), w.analysis))
   )
 }
 function invalidate(w: State, ids: Set<string>) {
@@ -195,6 +196,7 @@ export function ingest(
   )
   run.deleted = removed.size
   remove(w, removed)
+  const touched = new Set<string>()
   const records = new Map(w.evidence.map((e) => [e.id, e]))
   const sameSource = w.evidence.filter((e) => e.sourceId === s.id)
   const ext = new Map(sameSource.filter((e) => e.externalId).map((e) => [e.externalId!, e.id]))
@@ -266,9 +268,19 @@ export function ingest(
       if (old.externalId) ext.delete(old.externalId)
       run.updated++
     } else run.accepted++
+    touched.add(id)
     records.set(id, e)
     seen.set(hash, id)
     if (e.externalId) ext.set(e.externalId, id)
+  }
+  if (s.provider === 'manual' && touched.size) {
+    const market = { country: w.product.country, matched: 0, other: 0, unknown: 0 }
+    for (const id of touched) {
+      const record = records.get(id)
+      if (record)
+        market[!record.country ? 'unknown' : record.country === market.country ? 'matched' : 'other']++
+    }
+    run.market = market
   }
   w.evidence = [...records.values()].sort((a, b) => b.date.localeCompare(a.date))
   if (run.errors.length)
@@ -445,7 +457,7 @@ export function markdown(w: State) {
     out.push(
       '## ' + clean(f.title),
       clean(f.summary),
-      'Next step • ' + f.recommendation + ' · ' + f.confidence + ' confidence',
+      'Next step • ' + f.recommendation + ' · ' + f.confidence + ' evidence strength',
       'Hypothesis — ' + clean(f.hypothesis),
       'Test — ' + clean(f.test),
       'Measure — ' + clean(f.metric),

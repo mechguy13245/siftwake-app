@@ -9,18 +9,19 @@ export function organize(w: Workspace) {
     if (group) group.push(o)
     else observations.set(o.evidenceId, [o])
   }
-  function tone(id: string) {
+  function tone(id: string, theme?: string) {
     const list = observations.get(id)
     if (!list?.length) return undefined
+    if (theme) return list.find((o) => o.theme === theme)?.sentiment
     const active = new Set(list.map((o) => o.sentiment).filter((t) => t !== 'neutral'))
     return active.size > 1 ? 'mixed' : (active.values().next().value ?? 'neutral')
   }
   function getRows(ids: string[]) {
     return Array.from(new Set(ids)).flatMap((id) => rows.get(id) ?? [])
   }
-  function tally(entries: Evidence[]) {
+  function tally(entries: Evidence[], theme?: string) {
     const counts = { negative: 0, mixed: 0, neutral: 0, positive: 0, unclassified: 0 }
-    for (const entry of entries) counts[tone(entry.id) ?? 'unclassified']++
+    for (const entry of entries) counts[tone(entry.id, theme) ?? 'unclassified']++
     return counts
   }
   return { rows, observations, tone, getRows, tally }

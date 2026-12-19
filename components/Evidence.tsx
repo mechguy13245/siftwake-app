@@ -37,8 +37,8 @@ export type EvidenceProps = { data: Snapshot; index: Index; busy: boolean; act: 
 export type Filter = { product?: string; kind?: Kind; tone?: string; source?: string; search?: string }
 export type Editor = { mode: 'new' } | { mode: 'edit' | 'delete'; entry: Evidence }
 
-function toneChip(index: Index, id: string) {
-  const tone = index.tone(id)
+function toneChip(index: Index, id: string, theme?: string) {
+  const tone = index.tone(id, theme)
   return tone ? <Chip tone={tone} label={toneLabels[tone]} /> : <Chip label="Unclassified" />
 }
 
@@ -143,7 +143,9 @@ export function EvidenceList({
   entries,
   index,
   view,
+  theme,
 }: {
+  theme?: string
   entries: Evidence[]
   index: Index
   view: (entry: Evidence) => void
@@ -163,7 +165,7 @@ export function EvidenceList({
                   {kindNames[e.kind]}
                   {e.country ? ' · ' + e.country : ''}
                 </span>
-                {toneChip(index, e.id)}
+                {toneChip(index, e.id, theme)}
               </span>
               <span className="record-text">{e.text}</span>
               {!!topics.length && <span className="record-topics">{topics.join(' · ')}</span>}
@@ -421,6 +423,20 @@ export function EvidenceEditor({
           <p>
             {result.accepted} accepted · {result.updated} updated · {result.duplicates} duplicates
           </p>
+          {result.market && (
+            <div className="muted">
+              <p>
+                Saved records · {result.market.matched} in {result.market.country} · {result.market.other} in
+                other markets · {result.market.unknown} without a country
+              </p>
+              {result.market.other + result.market.unknown > 0 && (
+                <p>
+                  Only {result.market.country} records can support a test. The others stay visible as context.
+                  {result.market.unknown > 0 && ' Edit a record in Evidence if you can verify its country.'}
+                </p>
+              )}
+            </div>
+          )}
           {result.errors.map((err, i) => (
             <p key={i} className="error-text">
               {err}
@@ -624,8 +640,9 @@ export function EvidenceEditor({
                 ) : (
                   <>
                     <p className="muted">
-                      Required columns are text, product, kind and date. Match product names to this
-                      workspace. Use a unique externalId to update the same record on future imports.
+                      Include text, product, kind and date. Use <strong>{w.product.name}</strong> or a product
+                      on your watchlist. Add country when known. Only <strong>{w.product.country}</strong>{' '}
+                      records can support a test. Use a unique externalId to update a record later.
                     </p>
                     <div className="row">
                       <button className="btn" type="button" onClick={() => fileInput.current?.click()}>
@@ -710,8 +727,11 @@ export function EvidenceEditor({
                       onChange={(e) => setAuth(e.currentTarget.checked)}
                     />
                     <span>
-                      I have permission to store and analyze this content under the manual source policy. It
-                      contains no sensitive details or unlicensed material.
+                      I can store and analyze this content under the source policy
+                      {data.user.role === 'owner' && (
+                        <> “{w.sources.find((s) => s.provider === 'manual')?.policy}”</>
+                      )}
+                      . It contains no sensitive details or unlicensed material.
                     </span>
                   </label>
                 )}

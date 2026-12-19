@@ -303,6 +303,8 @@ test('download a template, upload quoted rows, fix errors, deduplicate and updat
   await submitCsv(page)
   await expect(modal).toContainText('Some records were skipped')
   await expect(modal).toContainText('2 accepted · 0 updated · 0 duplicates')
+  await expect(modal).toContainText('1 in US · 1 in other markets · 0 without a country')
+  await expect(modal).toContainText('Only US records can support a test')
   await expect(modal).toContainText('Row 4: Unexpected column count.')
   await expect(modal).toContainText(/Row 5.*first-party product/)
   await button(modal, 'Correct CSV').click()
@@ -372,6 +374,7 @@ test('an oversized replacement cannot accidentally import the previous CSV', asy
   await expect(modal.getByRole('alert')).toHaveCount(0)
   await submitCsv(page)
   await expect(modal).toContainText('1 accepted')
+  await expect(modal).toContainText('1 without a country')
 })
 
 test('intersect product, type, sentiment and source filters, search metadata and paginate', async ({

@@ -86,6 +86,7 @@ export type Finding = {
   trends: Trend[]
 }
 export type Analysis = {
+  rankingVersion?: number
   model: string
   generatedAt: string
   findings: Finding[]
@@ -118,6 +119,7 @@ export type Decision = {
   reviews?: { date: string; result: string; numerator?: number; denominator?: number; followUp: string }[]
 }
 export type Run = {
+  market?: { country: string; matched: number; other: number; unknown: number }
   id: string
   sourceId: string
   at: string
