@@ -164,6 +164,16 @@ export function WebLink({ url, children }: { url?: string; children: ReactNode }
     </a>
   )
 }
+export function TopicCredit({ url }: { url?: string }) {
+  return (
+    <p className="footnote">
+      GNOME Discourse · <WebLink url={url}>Original topic and author</WebLink> ·{' '}
+      <WebLink url="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</WebLink>
+      <br />
+      Excerpt shortened and filtered for privacy. Country unknown.
+    </p>
+  )
+}
 export function formatCount(n: number, word: string, plural = word + 's') {
   return n.toLocaleString('en-US') + ' ' + (n === 1 ? word : plural)
 }

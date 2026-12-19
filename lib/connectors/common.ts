@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { gnomeConfigured } from '../gnome'
 import type { Source, RecordInput } from '../types'
 import { normalize, SourceError } from './records'
 import { allowedEndpoint, type Send } from './http'
@@ -33,6 +34,8 @@ export function configured(source: Source): boolean {
     switch (source.provider) {
       case 'manual':
         return true
+      case 'gnome':
+        return gnomeConfigured(source)
       case 'apple':
         return (
           /^\d+$/.test(secret(source, 'APP_ID')) &&

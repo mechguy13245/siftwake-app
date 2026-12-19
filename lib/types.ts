@@ -22,7 +22,7 @@ export type Evidence = RecordInput & {
   importedAt: string
   expiresAt: string
 }
-export type Provider = 'manual' | 'apple' | 'play' | 'reddit' | 'licensed'
+export type Provider = 'manual' | 'apple' | 'play' | 'reddit' | 'licensed' | 'gnome'
 export type Source = {
   id: string
   name: string

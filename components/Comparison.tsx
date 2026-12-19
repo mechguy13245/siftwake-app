@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ArrowUpRight, CalendarDays, ChevronRight } from 'lucide-react'
 import type { Evidence, Observation, Snapshot, Source } from '../lib/types'
-import { Chip, Modal, WebLink, formatCount, formatDate, kindNames, toneLabels } from './ui'
+import { Chip, Modal, WebLink, TopicCredit, formatCount, formatDate, kindNames, toneLabels } from './ui'
 import { organize, type Index } from './analysisView'
 import { retainsWindow } from '../lib/ai/trends'
 import './comparison.css'
@@ -54,9 +54,13 @@ function EvidenceCell({
               <span>
                 {sources.find((s) => s.id === row.sourceId)?.name} {row.version && ' · v' + row.version}
               </span>
-              <WebLink url={row.url}>
-                Open source <ArrowUpRight size={13} />
-              </WebLink>
+              {sources.find((s) => s.id === row.sourceId)?.provider === 'gnome' ? (
+                <TopicCredit url={row.url} />
+              ) : (
+                <WebLink url={row.url}>
+                  Open source <ArrowUpRight size={13} />
+                </WebLink>
+              )}
             </div>
           </article>
         ))}

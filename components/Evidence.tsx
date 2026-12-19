@@ -30,6 +30,7 @@ import {
   ErrorText,
   formatDate,
   formatCount,
+  TopicCredit,
   iso,
   kindNames,
   toneLabels,
@@ -95,9 +96,13 @@ export function EvidenceDetails({
           {((100 * entry.numerator) / entry.denominator).toFixed(1)}%
         </div>
       )}
-      <WebLink url={entry.url}>
-        View source <ArrowUpRight size={14} />
-      </WebLink>
+      {source?.provider === 'gnome' ? (
+        <TopicCredit url={entry.url} />
+      ) : (
+        <WebLink url={entry.url}>
+          View source <ArrowUpRight size={14} />
+        </WebLink>
+      )}
       {flagged && (
         <div className="review-notice">
           <p>

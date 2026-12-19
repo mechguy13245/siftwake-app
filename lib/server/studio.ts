@@ -1,5 +1,6 @@
 import { headline } from '../brief'
 import { countryCode } from '../countries'
+import { gnomeConfigured } from '../gnome'
 import { manualThemes } from '../classification'
 import { diagnostics } from './diagnostics'
 import { randomUUID } from 'node:crypto'
@@ -65,7 +66,7 @@ const policy = z.object({
   authorized: z.literal(true),
 })
 const feed = policy.extend({
-  provider: z.enum(['apple', 'play', 'reddit', 'licensed']),
+  provider: z.enum(['apple', 'play', 'reddit', 'licensed', 'gnome']),
   product: name,
   configKey: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/),
   complete: z.boolean(),
@@ -155,11 +156,23 @@ export async function snapshot(user: Identity, requested?: string) {
   }
 }
 
+function validatePublicFeed(source: Source) {
+  if (source.provider === 'gnome')
+    expect(
+      gnomeConfigured(source),
+      'Select a supported GNOME product and keep the feed in-app only, sampled and limited to 180 days.',
+    )
+}
 function changeSource(w: State, p: Record<string, unknown>) {
   if (p.action === 'source') {
     expect(!w.demo, 'Connect feeds in a private workspace.')
     const { authorized, ...v } = feed.parse(p)
-    expect(!w.sources.some((s) => s.configKey === v.configKey), 'This environment prefix is already in use.')
+    expect(
+      !w.sources.some((s) => s.configKey === v.configKey),
+      v.provider === 'gnome'
+        ? 'This product already has a GNOME Discourse source.'
+        : 'This environment prefix is already in use.',
+    )
     expect(w.sources.length < 21, 'A workspace supports up to 20 feeds.')
     expect(
       [w.product.name, ...w.product.competitors.map((c) => c.name)].includes(v.product),
@@ -175,6 +188,7 @@ function changeSource(w: State, p: Record<string, unknown>) {
       enabled: false,
       complete: v.complete && v.provider !== 'reddit',
     }
+    validatePublicFeed(source)
     source.enabled = approvedConfig(w, source)
     w.sources.push(source)
     return source.enabled
@@ -185,6 +199,7 @@ function changeSource(w: State, p: Record<string, unknown>) {
   expect(s, 'Unknown source.', 404)
   if (p.action === 'policy') {
     const { authorized, ...update } = policy.parse(p)
+    validatePublicFeed({ ...s, ...update })
     // Longer terms cannot fill earlier gaps. Restart the coverage clock.
     if (update.retentionDays > s.retentionDays || update.expires > s.expires) delete s.since
     Object.assign(s, update)

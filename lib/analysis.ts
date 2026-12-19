@@ -210,7 +210,8 @@ function compile(input: AnalysisInput, rows: Evidence[], observations: Observati
 
 export async function analyze(input: AnalysisInput): Promise<Analysis> {
   const rows = authorized(input)
-  const observations = await identify(rows)
+  const fixedTopicsOnly = new Set(input.sources.filter((s) => s.provider === 'gnome').map((s) => s.id))
+  const observations = await identify(rows, fixedTopicsOnly)
   return compile(input, rows, observations)
 }
 
@@ -247,6 +248,7 @@ export function validateAnalysis(input: AnalysisInput, result: Analysis): void {
     if (spans.length ? !spans.includes(o.excerpt) : row.text.slice(0, 260) !== o.excerpt) return fail()
     const t = topics.find((t) => t.theme === o.theme)
     const word = /^Related · ([a-z]{5,24})$/.exec(o.theme)?.[1]
+    if (word && input.sources.some((s) => s.id === row.sourceId && s.provider === 'gnome')) return fail()
     if (excluded(row) !== (o.theme === unclassified)) return fail()
     if (
       !t &&

@@ -4,7 +4,7 @@ import { isIPv4 } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { SourceError } from './records'
 
-type Options = { headers?: Record<string, string>; form?: URLSearchParams }
+type Options = { headers?: Record<string, string>; form?: URLSearchParams; format?: 'rss' }
 export type Send = (url: URL, options?: Options) => Promise<unknown>
 type Reply = { status: number; body: string; retryAfter?: string }
 
@@ -126,6 +126,7 @@ export function createTransport(fetchPage = download, wait = (ms: number) => del
         res = { body: '', status: 0 }
       }
       if (res.status >= 200 && res.status < 300) {
+        if (options.format === 'rss') return res.body
         try {
           return JSON.parse(res.body)
         } catch {

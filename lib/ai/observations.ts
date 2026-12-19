@@ -157,7 +157,7 @@ export function manualObservation(row: Evidence): Observation {
   }
 }
 
-export async function identify(rows: Evidence[]) {
+export async function identify(rows: Evidence[], fixedTopicsOnly = new Set<string>()) {
   if (rows.every((r) => r.classification)) return rows.map(manualObservation)
   // Cache only static examples. Never retain customer vectors across runs.
   const refs = await (anchors ??= references().catch((err) => {
@@ -181,7 +181,10 @@ export async function identify(rows: Evidence[]) {
     const best = matches[0]
     if (!best) {
       const phrase = segments[i][0]
-      if (phrase) unmatched.push({ index: observations.length, vector: vec.get(phrase)!, phrase })
+      // Open forum posts can repeat usernames or expletives. Never promote an
+      // arbitrary shared word from those feeds into a research headline.
+      if (phrase && !fixedTopicsOnly.has(row.sourceId))
+        unmatched.push({ index: observations.length, vector: vec.get(phrase)!, phrase })
       observations.push(
         observe(row, excluded(row) ? unclassified : unknown, phrase || row.text.slice(0, 260), true),
       )

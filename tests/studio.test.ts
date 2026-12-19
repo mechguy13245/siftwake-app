@@ -543,3 +543,46 @@ test('manual classification requires an authorized editor, survives a version ch
   assert.equal(w.evidence.length, 0)
   assert.equal(w.analysis, undefined)
 })
+
+test('only a private owner can enable watchlisted GNOME topics, with no export or coverage escalation', async () => {
+  const { gnomePolicy } = await import('../lib/gnome')
+  let w = (
+    await execute(owner, { action: 'create', name: 'GIMP', country: 'US', question: 'Why do exports fail?' })
+  ).data.workspace
+  const payload = {
+    name: 'GIMP topics',
+    provider: 'gnome',
+    configKey: 'GNOME_GIMP',
+    authorized: true,
+    product: 'GIMP',
+    retentionDays: 180,
+    expires: date(180),
+    policy: gnomePolicy,
+    complete: false,
+    exportAllowed: false,
+  }
+  const sample = (await snapshot(owner, 'demo-vidlash')).workspace
+  await assert.rejects(action(sample, 'source', payload), /private workspace/)
+  await assert.rejects(
+    action(w, 'source', payload, { ...owner, role: 'analyst', scope: w.id }),
+    errorStatus(403),
+  )
+  for (const override of [
+    { complete: true },
+    { retentionDays: 181 },
+    { exportAllowed: true },
+    { policy: 'Changed' },
+    { configKey: 'GNOME_SHOTWELL' },
+  ])
+    await assert.rejects(action(w, 'source', { ...payload, ...override }), /supported GNOME/)
+  w = (await action(w, 'source', payload)).data.workspace
+  const s = w.sources.find((s) => s.provider === 'gnome')!
+  assert(s.enabled && !s.complete && !s.exportAllowed && w.configStatus[s.id])
+  await assert.rejects(action(w, 'source', payload), /already has/)
+  await assert.rejects(action(w, 'policy', { ...payload, id: s.id, exportAllowed: true }), /supported GNOME/)
+  assert.equal(
+    (await snapshot(owner, w.id)).workspace.sources.find((saved) => saved.id === s.id)?.exportAllowed,
+    false,
+  )
+  assert.equal((await snapshot(owner, sample.id)).workspace.evidence.length, sample.evidence.length)
+})

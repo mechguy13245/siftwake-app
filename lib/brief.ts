@@ -47,5 +47,7 @@ export function headline(w: Workspace) {
 }
 export function exportBlockers(w: Workspace, today: string) {
   const used = new Set(w.evidence.map((e) => e.sourceId))
-  return w.sources.filter((s) => used.has(s.id) && (!s.exportAllowed || s.expires < today))
+  return w.sources.filter(
+    (s) => used.has(s.id) && (s.provider === 'gnome' || !s.exportAllowed || s.expires < today),
+  )
 }

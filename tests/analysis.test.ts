@@ -186,6 +186,21 @@ test('untrusted directives and unsupported languages are ineligible for findings
   assert.equal(a.findings.length, 0)
   validateAnalysis(input, a)
 })
+
+test('repeated free text from public community posts cannot name a finding', async () => {
+  const input = fixture([
+    'I wish the telescope had better magnification on distant planets.',
+    'Planetary magnification with this telescope is poor. I want to see distant planets more clearly.',
+  ])
+  const unfiltered = await analyze(input)
+  assert.equal(unfiltered.findings[0].theme, 'Related · magnification')
+  input.sources[0].provider = 'gnome'
+  const result = await analyze(input)
+  assert(result.observations.every((o) => o.sentiment === 'review'))
+  assert.equal(result.findings.length, 0)
+  validateAnalysis(input, result)
+  assert.throws(() => validateAnalysis(input, unfiltered))
+})
 test('validator rejects fabricated claims, quotes, counters, trend rates and stale references', async () => {
   const input = fixture([
     'The app charged twice for the same edit.',

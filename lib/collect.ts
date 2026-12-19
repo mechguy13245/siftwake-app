@@ -4,6 +4,7 @@ import { createTransport, type Send } from './connectors/http'
 import { SourceError } from './connectors/records'
 import { apple, play } from './connectors/stores'
 import { licensed, reddit } from './connectors/feeds'
+import { gnome } from './connectors/gnome'
 
 export { normalize, parseCSV } from './connectors/records'
 export { configured } from './connectors/common'
@@ -28,7 +29,7 @@ export async function scan(
     throw new SourceError('Invalid synchronization time. Check the source cursor.')
   const batch = makeBatch(source)
   try {
-    const run = { apple, play, licensed, reddit }[source.provider]
+    const run = { apple, play, licensed, reddit, gnome }[source.provider]
     const next = await run({ source, existingIds, cursor, send, started, ...batch })
     const result = batch.finish(next)
     if (result.errors.length) result.cursor = cursor

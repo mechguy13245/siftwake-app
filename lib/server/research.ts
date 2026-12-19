@@ -24,6 +24,8 @@ import { z } from 'zod'
 export function approvedConfig(w: State, s: Source) {
   if (s.provider === 'manual') return true
   if (w.demo || !s.configKey) return false
+  if (s.provider === 'gnome')
+    return configured(s) && [w.product.name, ...w.product.competitors.map((c) => c.name)].includes(s.product)
   return (
     process.env[s.configKey + '_WORKSPACE'] === w.id &&
     process.env[s.configKey + '_PROVIDER'] === s.provider &&
@@ -513,7 +515,11 @@ export function advance(w: State, p: Record<string, unknown>) {
 export function markdown(w: State) {
   ensureBrief(w)
   expect(w.approved, 'Approve this brief before exporting.')
-  const ok = new Set(w.sources.filter((s) => s.exportAllowed && s.expires >= date()).map((s) => s.id))
+  const ok = new Set(
+    w.sources
+      .filter((s) => s.provider !== 'gnome' && s.exportAllowed && s.expires >= date())
+      .map((s) => s.id),
+  )
   expect(
     w.evidence.every((e) => ok.has(e.sourceId)),
     'At least one source is restricted to in-app use.',
