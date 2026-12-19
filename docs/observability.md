@@ -6,8 +6,8 @@ Open **Settings → AI evaluations** as an owner. Run analysis on a sample to cr
 
 - **Findings cited** counts findings whose supporting references resolve to observations. A high value shows that links exist. Inspect the underlying evidence for meaning and quality.
 - **Records classified** counts distinct eligible records assigned a named or discovered theme. Multi-topic feedback counts once.
-- **With counterpoints** measures the share of findings with a cited opposing account. This depends on the input mix.
-- **Validation** is one if deterministic checks accepted the draft and zero when analysis or validation failed. A missing denominator shows a dash in the interface.
+- **With positive experiences** measures the share of findings with a separately cited positive account. Agreement or disagreement with a proposed test requires human judgment. This depends on the input mix.
+- **Validation** is one if deterministic checks accepted the draft and zero when analysis or validation failed. A missing denominator shows a dash in the interface. The check cannot establish that the recommendation answers the research question.
 
 The runtime uses the Mastra SDK for a root research span, separate analysis, validation and evaluation spans, and linked scores. The implementation sends only allowlisted stage labels, opaque trace identifiers, durations, technical metadata and aggregate scores. It does not send review text, customer names, quotes, prompts, raw model outputs, workspace names, provider errors or credentials as telemetry. The score exporter runs before a serverless request completes. A flush indicates the SDK finished processing the batch. Use a trace ID in the platform to confirm receipt.
 
