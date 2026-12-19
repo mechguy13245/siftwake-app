@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Snapshot } from '../lib/types'
 import {
+  baselineAt,
   checkedAt,
   citations,
   reasons,
@@ -16,6 +17,9 @@ const button = (root: Page | Locator, name: string) => root.getByRole('button', 
 // Phones swap the matrix for cards; both stay in the DOM, so pick the copy on screen.
 const product = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).filter({ visible: true })
+
+const matrix = (page: Page) => page.getByRole('table', { name: /^Competitor comparison/ })
+const row = (page: Page, name: string) => matrix(page).locator('tbody tr').filter({ hasText: name })
 
 async function open(page: Page, state: Snapshot) {
   await serve(page, state)
@@ -50,11 +54,10 @@ test('website research lists every competitor in a direct-first comparison of ve
 }) => {
   const writes = recordWrites(page)
   await open(page, websiteAccount())
-  const matrix = page.getByRole('table', { name: /^Competitor comparison/ })
-  await expect(matrix).toHaveAccessibleName(
+  await expect(matrix(page)).toHaveAccessibleName(
     'Competitor comparison. Positioning, pricing and features are vendor claims from public websites.',
   )
-  await expect(matrix.locator('thead th')).toHaveText([
+  await expect(matrix(page).locator('thead th')).toHaveText([
     'Product',
     'Relationship',
     'Vendor claims',
@@ -65,13 +68,13 @@ test('website research lists every competitor in a direct-first comparison of ve
     'Features',
   ])
   // Your product first, then direct competitors, then adjacent ones, whatever the research order.
-  const names = matrix.getByRole('rowheader').getByRole('button')
+  const names = matrix(page).getByRole('rowheader').getByRole('button')
   await expect(names).toHaveText(['Xpectra', 'Signal Archive', 'Trace Harbor', 'Bench Ledger'])
-  const row = (name: string) => matrix.locator('tbody tr').filter({ hasText: name })
-  await expect(row('Xpectra')).toContainText('Your product')
-  await expect(row('Xpectra')).toContainText('Streams sensor data to the cloud')
-  await expect(row('Xpectra').getByRole('cell').last()).toContainText('Last check')
-  const signal = row('Signal Archive').getByRole('cell')
+  await expect(row(page, 'Xpectra')).toContainText('Your product')
+  await expect(row(page, 'Xpectra')).toContainText('Streams sensor data to the cloud')
+  // Research saved before own-site results existed only knows when the last run was.
+  await expect(row(page, 'Xpectra').getByRole('cell').last()).toContainText('Last check')
+  const signal = row(page, 'Signal Archive').getByRole('cell')
   await expect(signal.nth(0)).toHaveText('Direct')
   await expect(signal.nth(1)).toHaveText('Not observed')
   await expect(signal.nth(2)).toContainText('Pricing requires a sales conversation')
@@ -81,12 +84,17 @@ test('website research lists every competitor in a direct-first comparison of ve
   await expect(signal.nth(3)).toContainText('2 features')
   await expect(signal.nth(4)).toContainText('New comparison feature')
   await expect(signal.nth(5)).toContainText('Checked')
-  await expect(row('Trace Harbor').getByRole('cell').nth(1)).toContainText(
+  // Claim cells quote what the vendor says, not only the title, without the stored attribution prefix.
+  await expect(signal.nth(2)).toContainText('The pricing page asks visitors to contact sales.')
+  await expect(signal.nth(3)).toContainText('The product page shows several runs on one chart.')
+  await expect(signal.nth(3)).toContainText('The documentation lists CSV export for every run.')
+  await expect(matrix(page)).not.toContainText('Vendor claim observed')
+  await expect(row(page, 'Trace Harbor').getByRole('cell').nth(1)).toContainText(
     'Built for hardware validation teams',
   )
-  await expect(row('Trace Harbor').getByRole('cell').nth(4)).toHaveText('No changes since baseline')
+  await expect(row(page, 'Trace Harbor').getByRole('cell').nth(4)).toHaveText('No changes since baseline')
   // A failed page read stays visible but is never presented as a fresh check.
-  const bench = row('Bench Ledger').getByRole('cell')
+  const bench = row(page, 'Bench Ledger').getByRole('cell')
   await expect(bench.nth(0)).toHaveText('Adjacent')
   await expect(bench.nth(5)).toContainText('Page unavailable')
   await expect(bench.nth(5)).toContainText('Last read')
@@ -117,6 +125,47 @@ test('website research lists every competitor in a direct-first comparison of ve
   await button(page, 'Source coverage').click()
   await expect(page.locator('h1')).toHaveText('Sources')
   expect(writes).toEqual([])
+})
+
+test('long claims are excerpted in the comparison and complete in the profile', async ({ page }) => {
+  const state = websiteAccount()
+  const claim =
+    'The home page says validation teams run thousands of rig tests every week and need every run traced back to its firmware build, fixture and operator.'
+  state.workspace.discovery!.observations.find((o) => o.id === 'observation-positioning')!.detail = claim
+  await open(page, state)
+  const cell = row(page, 'Trace Harbor').getByRole('cell').nth(1)
+  await expect(cell).toContainText('Built for hardware validation teams')
+  await expect(cell).toContainText(claim.slice(0, 80))
+  await expect(cell).toContainText('…')
+  await expect(cell).not.toContainText(claim)
+  await product(page, 'Trace Harbor').click()
+  const profile = page.getByRole('dialog', { name: 'Trace Harbor', exact: true })
+  await expect(profile.getByText(claim, { exact: true })).toBeVisible()
+})
+
+test('your own product shows its latest website check like any competitor', async ({ page }) => {
+  const state = websiteAccount()
+  const profile = state.workspace.discovery!.profile
+  profile.checkedAt = baselineAt
+  profile.error = 'The home page did not respond.'
+  await open(page, state)
+  const own = row(page, 'Xpectra').getByRole('cell').last()
+  await expect(own).toContainText('Page unavailable')
+  await expect(own).toContainText('Last read')
+  await expect(own).not.toContainText('Checked')
+  await expect(own.locator('time')).toHaveAttribute('datetime', baselineAt)
+  await product(page, 'Xpectra').click()
+  const dialog = page.getByRole('dialog', { name: 'Xpectra', exact: true })
+  await expect(dialog).toContainText('Website check: The home page did not respond.')
+  await expect(dialog).toContainText('Page unavailable')
+  await page.keyboard.press('Escape')
+  // A later successful read replaces the failure.
+  delete profile.error
+  profile.checkedAt = checkedAt
+  await page.reload()
+  await expect(own).toContainText('Checked')
+  await expect(own).not.toContainText('Page unavailable')
+  await expect(own.locator('time')).toHaveAttribute('datetime', checkedAt)
 })
 
 test('a competitor profile shows the full cited research, traps focus and returns focus to its opener', async ({

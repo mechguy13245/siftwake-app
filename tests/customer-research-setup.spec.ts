@@ -89,7 +89,7 @@ test('saving the market and question starts customer research in place', async (
   await expect(page.getByRole('status')).toContainText('Customer research is set up.')
   await expect(page.getByText('No customer feedback yet')).toBeVisible()
   await expect(button(page, 'Add evidence')).toBeVisible()
-  await expect(navItem(page, 'Customer evidence')).toHaveAccessibleName('Customer evidence 0')
+  await expect(navItem(page, 'Customer evidence')).toHaveAccessibleName('Customer evidence , 0')
   expect(changes).toEqual([
     {
       action: 'product',

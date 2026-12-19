@@ -142,6 +142,8 @@ test('creation progress rotates at five seconds, preserves a failed draft and re
   const timer = progress.getByTestId('research-elapsed')
   try {
     await expect(progress).toBeVisible()
+    // The form, including the submit button, hides; focus moves to the progress instead of the page.
+    await expect(progress).toBeFocused()
     await expect(status).toContainText('Understanding your product')
     await expect(timer).toHaveText('0:00 elapsed')
     await expect(modal.locator('fieldset')).toHaveAttribute('hidden')
@@ -210,6 +212,7 @@ test('creation progress rotates at five seconds, preserves a failed draft and re
     await expect(question).toHaveValue('Which onboarding step needs work?')
     await modal.getByRole('button', { name: 'Create workspace', exact: true }).click()
     await expect(progress).toBeVisible()
+    await expect(progress).toBeFocused()
     await expect(status).toContainText('Understanding your product')
     await expect(timer).toHaveText('0:00 elapsed')
     expect(requests).toHaveLength(2)

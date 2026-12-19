@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test'
-import { blank, date, iso } from '../lib/server/example'
-import type { Evidence, Role, Snapshot } from '../lib/types'
+import { blank, date } from '../lib/server/example'
+import type { Evidence, Overview, Role, Snapshot, Workspace } from '../lib/types'
 import type { Discovery } from '../lib/discovery/types'
 import type { DiscoveryDiagnostics } from '../lib/mastra/discovery'
 
@@ -8,6 +8,8 @@ import type { DiscoveryDiagnostics } from '../lib/mastra/discovery'
 // product, and every page and request stays inside the test browser.
 
 export const workspaceId = 'website-fixture'
+/** The fixtures' present moment. `serve` pins the browser clock here, so "Due now" and dates are stable. */
+export const fixtureNow = '2026-12-19T10:00:00.000Z'
 export const checkedAt = '2026-12-19T08:30:00.000Z'
 export const nextCheck = '2026-12-20T08:30:00.000Z'
 export const baselineAt = '2026-12-12T08:30:00.000Z'
@@ -172,17 +174,27 @@ const run = (overrides: Partial<DiscoveryDiagnostics> & Pick<DiscoveryDiagnostic
   ...overrides,
 })
 
-/** Owner-only run history: one search, one partial check and one synthetic evaluation run. */
+/** Owner-only run history, newest first: a partial check, a synthetic evaluation run and the search. */
 export function discoveryRuns(): DiscoveryDiagnostics[] {
   return [
-    run({ traceId: 'b'.repeat(32), operation: 'discovery', startedAt: baselineAt, finishedAt: baselineAt }),
     run({
       traceId: 'c'.repeat(32),
       status: 'partial',
       failureStage: 'monitoring_read',
       failureCode: 'read_failed',
+      stages: [
+        {
+          stage: 'monitoring_read',
+          status: 'failed',
+          durationMs: 1200,
+          failureCode: 'read_failed',
+          metrics: { failedPageCount: 1 },
+        },
+        { stage: 'change_detection', status: 'success', durationMs: 300, metrics: {} },
+      ],
     }),
     run({ traceId: 'd'.repeat(32), synthetic: true, startedAt: '2026-12-18T08:30:00.000Z' }),
+    run({ traceId: 'b'.repeat(32), operation: 'discovery', startedAt: baselineAt, finishedAt: baselineAt }),
   ]
 }
 
@@ -192,14 +204,40 @@ export function record(product: string, text: string): Evidence {
     id: 'record-' + product.toLowerCase().replace(/\W+/g, '-'),
     sourceId: 'manual',
     revision: 1,
-    importedAt: iso(-1),
-    expiresAt: iso(60),
+    importedAt: '2026-12-18T09:00:00.000Z',
+    expiresAt: '2027-03-18T09:00:00.000Z',
     text,
     product,
     kind: 'interview',
-    date: iso(-2),
+    date: '2026-12-17T09:00:00.000Z',
     country: 'US',
     language: 'en',
+  }
+}
+
+/** The owner-only portfolio summary the server sends with each workspace. */
+export function overviewOf(workspace: Workspace): Overview {
+  const site = workspace.discovery
+  return {
+    evidence: workspace.evidence.length,
+    findings: workspace.analysis?.findings.length ?? 0,
+    due: workspace.product.due,
+    planned: 0,
+    followUps: 0,
+    issues: 0,
+    approved: false,
+    needsRefresh: false,
+    country: workspace.product.country,
+    ...(site && {
+      website: {
+        status: site.status,
+        competitors: site.competitors.length,
+        changes: site.changes.length,
+        monitoring: site.monitoring,
+        lastChecked: site.lastChecked,
+        nextCheck: site.nextCheck,
+      },
+    }),
   }
 }
 
@@ -225,7 +263,14 @@ export function websiteAccount({
   return {
     user: { name: 'Fixture ' + role, role, local: false },
     workspace,
-    workspaces: [{ id: workspace.id, name: workspace.product.name, demo: false }],
+    workspaces: [
+      {
+        id: workspace.id,
+        name: workspace.product.name,
+        demo: false,
+        ...(role === 'owner' && { overview: overviewOf(workspace) }),
+      },
+    ],
     ...(role === 'owner'
       ? {
           diagnostics: {
@@ -242,8 +287,12 @@ export function websiteAccount({
   }
 }
 
-/** Serves the snapshot. Writes go to `post`; without one, any write fails loudly. */
+/**
+ * Serves the snapshot from a browser clock pinned to `fixtureNow`. Writes go to `post`; without
+ * one, any write fails loudly.
+ */
 export async function serve(page: Page, state: Snapshot, post?: (route: Route) => Promise<unknown>) {
+  await page.clock.setFixedTime(fixtureNow)
   await page.route('**/api/studio*', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ json: state })

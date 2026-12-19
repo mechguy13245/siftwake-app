@@ -57,6 +57,19 @@ test('website-first creation needs only a website; optional details stay collaps
   await expect(website).toBeFocused()
   await invalid(website)
   expect(requests).toEqual([])
+  // Text that is not a website is blocked too, with an example of what works.
+  const problem = dialog.getByText('Enter a website such as example.com.', { exact: true })
+  await website.fill('not a url')
+  await button(dialog, 'Create workspace').click()
+  await expect(website).toBeFocused()
+  await invalid(website)
+  await expect(problem).toBeVisible()
+  await expect(website).toHaveAttribute('aria-invalid', 'true')
+  await expect(website).toHaveAccessibleDescription(/^Enter a website such as example\.com\./)
+  expect(requests).toEqual([])
+  await website.fill('https://xpectraflow.com/pricing')
+  await expect(problem).toHaveCount(0)
+  await expect(website).not.toHaveAttribute('aria-invalid')
 
   await details.click()
   await expect(details).toHaveAttribute('aria-expanded', 'true')
@@ -101,7 +114,7 @@ test('manual setup requires a name, market and question, keeps drafts and create
   await serve(page, state, async (route) => {
     const request = route.request().postDataJSON()
     requests.push(request)
-    if (requests.length === 1)
+    if (requests.length < 3)
       return route.fulfill({ status: 503, json: { error: 'The studio is busy. Please retry.' } })
     state.workspace = blank('manual-created', {
       name: request.name,
@@ -117,7 +130,8 @@ test('manual setup requires a name, market and question, keeps drafts and create
   await page.goto('/')
   const dialog = await openCreate(page)
   const website = dialog.getByLabel('Website', { exact: true })
-  await website.fill('draft.example')
+  // Website checks belong to website mode: an unfinished address never blocks manual setup.
+  await website.fill('not a url')
   await expect(dialog).toContainText('No website?')
   await button(dialog, 'Set up manually').click()
   const name = dialog.getByLabel('Product name')
@@ -145,7 +159,8 @@ test('manual setup requires a name, market and question, keeps drafts and create
   // Switching modes keeps both drafts.
   await button(dialog, 'Use a website instead').click()
   await expect(website).toBeFocused()
-  await expect(website).toHaveValue('draft.example')
+  await expect(website).toHaveValue('not a url')
+  await expect(dialog.getByText('Enter a website such as example.com.', { exact: true })).toBeVisible()
   await expect(button(dialog, 'Add customer research details (optional)')).toHaveAttribute(
     'aria-expanded',
     'true',
@@ -157,15 +172,26 @@ test('manual setup requires a name, market and question, keeps drafts and create
   await expect(dialog).toContainText('India · IN')
 
   // A failed request keeps the dialog and the draft, and returns focus to the first field.
+  const failure = dialog.getByRole('alert')
   await button(dialog, 'Create workspace').click()
-  await expect(dialog.getByRole('alert')).toHaveText('The studio is busy. Please retry.')
+  await expect(failure).toHaveText('The studio is busy. Please retry.')
   await expect(name).toBeFocused()
   await expect(name).toHaveValue('Framebox')
   await expect(question).toHaveValue('Can a user complete a revision?')
+  // The error belongs to the attempt that failed: switching modes hides it until the next submit.
+  await button(dialog, 'Use a website instead').click()
+  await expect(failure).toHaveCount(0)
+  await button(dialog, 'Set up manually').click()
+  await expect(failure).toHaveCount(0)
+  await expect(website).toBeHidden()
+  await button(dialog, 'Create workspace').click()
+  await expect(failure).toHaveText('The studio is busy. Please retry.')
+  await expect(name).toBeFocused()
   await button(dialog, 'Create workspace').click()
   await expect(dialog).toHaveCount(0)
-  expect(requests).toHaveLength(2)
+  expect(requests).toHaveLength(3)
   expect(requests[1]).toEqual(requests[0])
+  expect(requests[2]).toEqual(requests[0])
   expect(requests[0]).toEqual({
     action: 'create',
     workspace: workspaceId,

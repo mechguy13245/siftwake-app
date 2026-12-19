@@ -88,7 +88,8 @@ for (const width of [320, 390]) {
     await fits('Customer research setup with more options')
 
     await go(page, 'Sources')
-    await page.getByText('1 search link', { exact: true }).first().click()
+    await button(page, 'Details for Reddit feedback').click()
+    await expect(button(page, 'Details for Reddit feedback')).toHaveAttribute('aria-expanded', 'true')
     await fits('Sources')
 
     await go(page, 'Settings')
@@ -116,3 +117,31 @@ for (const width of [320, 390]) {
     expect(writes).toEqual([])
   })
 }
+
+test('on a small phone, picked views and the set-up market field stay clear of the sticky header', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await serve(page, longAccount())
+  await page.goto('/')
+  await expect(page.locator('h1')).toHaveText('Overview')
+  const header = page.locator('header.mobile-nav')
+  const clearOfHeader = async (target: Locator, label: string) => {
+    await expect(target, label).toBeInViewport()
+    const bar = (await header.boundingBox())!
+    expect((await target.boundingBox())!.y, label).toBeGreaterThanOrEqual(bar.y + bar.height - 1)
+  }
+  const views = page.getByRole('group', { name: 'Landscape views' })
+  // Narrow screens shorten the tab text; its accessible name stays complete.
+  const insights = button(views, 'Product insights')
+  await expect(insights).toHaveText(/^insights$/i, { useInnerText: true })
+  await expect(insights).toHaveAccessibleName('Product insights')
+  for (const view of ['Product insights', 'Coverage', 'Updates', 'Summary']) {
+    await button(views, view).click()
+    await clearOfHeader(views, view + ' view tabs')
+  }
+  await button(page, 'Set up customer research').click()
+  const market = page.locator('input[name="country"]')
+  await expect(market).toBeFocused()
+  await clearOfHeader(market, 'Market field')
+})

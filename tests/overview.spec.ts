@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import type { Snapshot } from '../lib/types'
 import { checkedAt, recordWrites, research, serve, websiteAccount, workspaceId } from './website-fixtures'
 
@@ -11,8 +11,13 @@ const printed: Record<string, string> = {
   '2026-12-18T09:00:00.000Z': 'Dec 18, 2026',
 }
 
-async function open(page: Page, state: Snapshot) {
-  await serve(page, state)
+// The value paired with a term in a description list.
+const fact = (root: Locator, term: string) =>
+  root.locator('dt', { hasText: term }).locator('xpath=following-sibling::dd[1]')
+const navItem = (page: Page, label: string) => page.locator('button.nav-item').filter({ hasText: label })
+
+async function open(page: Page, state: Snapshot, post?: (route: Route) => Promise<unknown>) {
+  await serve(page, state, post)
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('Overview')
   await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
@@ -69,11 +74,11 @@ test('landscape views switch in place with aria-pressed and move focus to the re
 test('every website observation is labelled as a dated vendor claim with its source', async ({ page }) => {
   const writes = recordWrites(page)
   await open(page, websiteAccount())
-  // The summary previews competitor claims before your own product's.
-  const preview = page.getByRole('region', { name: 'Worth a closer look' })
+  // The summary previews the newest claims, competitors before your own product.
+  const preview = page.getByRole('region', { name: 'Recent vendor claims' })
   await expectVendorClaims(preview, 2)
   await expect(preview.getByRole('heading')).toHaveText([
-    'Worth a closer look',
+    'Recent vendor claims',
     'Pricing requires a sales conversation',
     'Built for hardware validation teams',
   ])
@@ -122,7 +127,11 @@ test('coverage keeps Reddit and Meta ads visibly not connected on the Overview a
   page,
 }) => {
   const writes = recordWrites(page)
-  await open(page, websiteAccount())
+  const state = websiteAccount()
+  const [websites, search] = state.workspace.discovery!.coverage
+  websites.detail = '4 of 5 monitored pages read on 2026-12-19.'
+  search.detail = 'Live web search last ran 2026-12-12. Daily checks reread the saved websites.'
+  await open(page, state)
   const strip = page.getByRole('button', { name: /^Coverage Websites/ })
   for (const source of [
     'Websites Active',
@@ -145,12 +154,110 @@ test('coverage keeps Reddit and Meta ads visibly not connected on the Overview a
     await expect(card).toContainText('Open public searches · results are not imported')
     await expect(card.getByRole('link', { name: link })).toHaveAttribute('target', '_blank')
   }
+  // Stored ISO days print like every other date.
+  await expect(results(page)).toContainText('Live web search last ran Dec 12, 2026.')
+  await expect(results(page)).not.toContainText('2026-12-1')
   await button(results(page), 'Manage sources').click()
   await expect(page.locator('h1')).toHaveText('Sources')
+  // Sources keeps one line per source; the full note and public searches wait behind Details.
   const monitoring = page.getByRole('region', { name: 'Website monitoring' })
-  for (const label of ['Reddit feedback', 'Meta ads'])
-    await expect(monitoring.getByRole('listitem').filter({ hasText: label })).toContainText('Not connected')
+  const card = (label: string) => monitoring.getByRole('listitem').filter({ hasText: label })
+  await expect(card('Product websites')).toContainText('4 of 5 pages read')
+  await expect(card('Web search')).toContainText(/Last search Dec 12/)
+  for (const [label, link] of [
+    ['Reddit feedback', 'Search Reddit'],
+    ['Meta ads', 'Open Meta Ad Library'],
+  ]) {
+    await expect(card(label)).toContainText('Not connected')
+    await expect(card(label)).toContainText('Nothing collected')
+    const details = button(card(label), 'Details for ' + label)
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
+    await expect(card(label).getByRole('link', { name: link })).toHaveCount(0)
+    await details.click()
+    await expect(details).toHaveAttribute('aria-expanded', 'true')
+    await expect(card(label)).toContainText('1 public search · results are not imported')
+    await expect(card(label).getByRole('link', { name: link })).toHaveAttribute('target', '_blank')
+  }
   expect(writes).toEqual([])
+})
+
+test('when your own website could not be read, the Overview says so and Coverage gives the reason', async ({
+  page,
+}) => {
+  const writes = recordWrites(page)
+  const state = websiteAccount()
+  const { profile } = state.workspace.discovery!
+  profile.checkedAt = checkedAt
+  profile.error = 'The home page did not respond on 2026-12-19.'
+  await open(page, state)
+  const note = page.locator('p').filter({ hasText: 'Your website couldn’t be read in the last check' })
+  await expect(note).toBeVisible()
+  await button(note, 'View details').click()
+  await expect(button(views(page), 'Coverage')).toHaveAttribute('aria-pressed', 'true')
+  await expect(results(page)).toContainText('Your website couldn’t be read in the last check')
+  await expect(results(page)).toContainText('xpectraflow.com: The home page did not respond on Dec 19, 2026.')
+  await expect(results(page)).toContainText(/Checked Dec 19, 2026/)
+  expect(writes).toEqual([])
+})
+
+test('a next check that is already due reads "Due now" on Overview, Competitors and Sources', async ({
+  page,
+}) => {
+  const writes = recordWrites(page)
+  const state = websiteAccount()
+  const discovery = state.workspace.discovery!
+  discovery.changes = []
+  await open(page, state)
+  const hero = page.getByText('Next check', { exact: true }).locator('..')
+  await expect(hero).toContainText('Dec 20, 2026')
+  // Monitoring resumed after its scheduled time: the check is due, not upcoming.
+  discovery.nextCheck = '2026-12-19T09:00:00.000Z'
+  await page.reload()
+  await expect(hero).toHaveText('Next check Due now')
+  await expect(page.getByRole('region', { name: 'Latest updates' })).toContainText('Next check · Due now')
+  await navItem(page, 'Competitors').click()
+  await expect(fact(page.getByRole('region', { name: 'Competitor summary' }), 'Next check')).toHaveText(
+    'Due now',
+  )
+  await navItem(page, 'Sources').click()
+  await expect(fact(page.getByRole('region', { name: 'Website monitoring' }), 'Next check')).toHaveText(
+    'Due now',
+  )
+  expect(writes).toEqual([])
+})
+
+test('a partial website check warns in an amber toast; a complete check confirms normally', async ({
+  page,
+}) => {
+  const state = websiteAccount()
+  const actions: string[] = []
+  await open(page, state, async (route) => {
+    actions.push(route.request().postDataJSON().action)
+    const discovery = state.workspace.discovery!
+    if (actions.length === 1) {
+      discovery.status = 'partial'
+      discovery.error = 'One competitor page could not be read. It is not counted as a change.'
+    } else {
+      discovery.status = 'ready'
+      delete discovery.error
+    }
+    state.workspace.revision++
+    // Like the server: the check's own error is the message when it could not finish.
+    const message = discovery.error || 'Website check complete. Changes appear in your competitive landscape.'
+    return route.fulfill({ json: { data: state, message } })
+  })
+  const toast = page.locator('.toast')
+  await button(page, 'Check for changes').click()
+  await expect(toast).toHaveAttribute('role', 'status')
+  await expect(toast).toHaveAttribute('data-tone', 'warning')
+  await expect(toast).toContainText('One competitor page could not be read.')
+  await expect(page.locator('p').filter({ hasText: 'Some research is unavailable' })).toBeVisible()
+  await button(toast, 'Dismiss message').click()
+  await expect(toast).toHaveCount(0)
+  await button(page, 'Check for changes').click()
+  await expect(toast).toContainText('Website check complete.')
+  await expect(toast).not.toHaveAttribute('data-tone')
+  expect(actions).toEqual(['discoveryRefresh', 'discoveryRefresh'])
 })
 
 test('check history lists real searches and checks for owners only', async ({ page }) => {
@@ -165,8 +272,11 @@ test('check history lists real searches and checks for owners only', async ({ pa
   await expect(runs).toHaveCount(2)
   await expect(runs.nth(0)).toContainText('Website check')
   await expect(runs.nth(0)).toContainText('Partial')
-  await expect(runs.nth(0)).toContainText('Unread pages not counted as changes · Reading monitored pages')
-  await expect(runs.nth(0).locator('code')).toHaveText('read_failed')
+  // Plain language only: no raw failure codes in the history.
+  await expect(runs.nth(0)).toContainText(
+    'Unread pages not counted as changes · Reading monitored pages · A page could not be read',
+  )
+  await expect(runs.nth(0)).not.toContainText('read_failed')
   await expect(runs.nth(1)).toContainText('Competitor search')
   await expect(runs.nth(1)).toContainText('Completed')
 

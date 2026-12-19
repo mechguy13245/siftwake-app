@@ -30,7 +30,14 @@ test('owner can inspect the latest analysis and compare previous trace stages on
   await expect(select).toBeFocused()
   const latest = await select.inputValue()
   expect(data.diagnostics.runs.some((r: { traceId: string }) => r.traceId === latest)).toBe(true)
-  await expect(dialog.locator('code')).toHaveText(latest)
+  // Runs are listed by date and size; the trace ID itself sits under "Technical details".
+  await expect(select.locator('option').first()).toHaveText(/^Latest · .+ · \d+ records$/)
+  await expect(select.locator('option').first()).not.toContainText(latest.slice(0, 8))
+  const trace = dialog.locator('code')
+  await expect(trace).toBeHidden()
+  await dialog.getByText('Technical details', { exact: true }).click()
+  await expect(trace).toBeVisible()
+  await expect(trace).toHaveText(latest)
   for (const stage of ['Analysis', 'Validation', 'Evaluation']) {
     await expect(dialog.getByText(stage, { exact: true })).toBeVisible()
   }
@@ -38,7 +45,7 @@ test('owner can inspect the latest analysis and compare previous trace stages on
   await select.selectOption({ index: 1 })
   const earlier = await select.inputValue()
   expect(earlier).not.toBe(latest)
-  await expect(dialog.locator('code')).toHaveText(earlier)
+  await expect(trace).toHaveText(earlier)
   expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)

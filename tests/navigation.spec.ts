@@ -12,9 +12,6 @@ const pages = [
   ['Settings', 'settings'],
   ['Pricing', 'pricing'],
 ] as const
-// Pages checked for skipped heading levels. The Decision brief and Decisions empty states still
-// open with an h3 under the h1, as they did before the redesign.
-const outlined = new Set(['Overview', 'Competitors', 'Customer evidence', 'Sources', 'Settings', 'Pricing'])
 const rail = [
   ['Competitor intelligence', ['Overview', 'Competitors']],
   ['Customer research', ['Decision brief', 'Customer evidence', 'Decisions']],
@@ -56,23 +53,34 @@ test('the rail groups pages by job, and every page has one h1 named after its ra
   page,
 }) => {
   const writes = recordWrites(page)
-  await serve(page, websiteAccount())
+  const state = websiteAccount()
+  // A connected feed that failed its last sync flags Sources.
+  state.workspace.sources.push({
+    ...state.workspace.sources[0],
+    id: 'licensed-feed',
+    name: 'Licensed reviews',
+    provider: 'licensed',
+    configKey: 'LICENSED_FEED',
+    lastError: 'The feed did not respond.',
+  })
+  await serve(page, state)
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Studio' })
   expect(await groups(nav)).toEqual(rail)
-  await expect(nav.locator('button.nav-item').filter({ hasText: 'Competitors' })).toHaveAccessibleName(
-    'Competitors 3',
-  )
+  // A hidden comma keeps screen readers from running the label and its count together.
+  const item = (label: string) => nav.locator('button.nav-item').filter({ hasText: label })
+  await expect(item('Competitors')).toHaveAccessibleName('Competitors , 3')
+  await expect(item('Sources')).toHaveAccessibleName('Sources , Coverage issue')
+  await expect(item('Customer evidence')).toHaveAccessibleName('Customer evidence')
   for (const [label, route] of pages) {
-    const item = nav.locator('button.nav-item').filter({ hasText: label })
-    await item.click()
+    await item(label).click()
     await expect(page.locator('h1')).toHaveCount(1)
     await expect(page.locator('h1')).toHaveText(label)
     await expect(page).toHaveURL(new RegExp('#' + route + '\\?workspace=' + workspaceId + '$'))
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
-    await expect(item).toHaveAttribute('aria-current', 'page')
+    await expect(item(label)).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('main')).toBeFocused()
-    if (outlined.has(label)) expect(await skippedHeadings(page), label).toEqual([])
+    expect(await skippedHeadings(page), label).toEqual([])
   }
   // The portfolio is a dialog over the current page, not a page of its own.
   await button(nav, 'Studio portfolio').click()
