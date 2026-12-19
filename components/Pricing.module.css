@@ -114,3 +114,16 @@
     margin-bottom: 36px;
   }
 }
+.action {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.notice .action {
+  margin-top: 12px;
+}
+.returnActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}

@@ -866,7 +866,7 @@ function Studio({
           {tab === 'decisions' && (
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('report')} />
           )}
-          {tab === 'pricing' && <Pricing />}
+          {tab === 'pricing' && <Pricing interactive />}
           {tab === 'watchlist' && w.setupRequired && !w.discovery && !w.demo && (
             <Discovery data={data} act={act} busy={busy} heading="Start with your website" />
           )}

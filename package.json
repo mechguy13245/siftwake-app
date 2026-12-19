@@ -12,7 +12,7 @@
     "start": "HELION_LOCAL=1 next start -H 127.0.0.1 -p 3047",
     "weights": "node scripts/weights.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts lib/payments/payments.test.ts && node lib/payments/cli/manifest.mjs",
     "e2e": "playwright test",
     "evaluate": "tsx scripts/evaluate.ts",
     "evaluate:discovery": "tsx scripts/evaluate-discovery.ts",

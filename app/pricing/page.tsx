@@ -1,14 +1,23 @@
 import Link from 'next/link'
 import { Pricing } from '../../components/Pricing'
 import styles from '../../components/Pricing.module.css'
+import { billing } from '../../lib/server/billing'
+
+// Checkout availability is read on the server, so the public page makes no
+// browser API requests and needs no studio session.
+export const dynamic = 'force-dynamic'
 
 export const metadata = {
   title: 'Pricing · Siftwake',
   description:
-    'Planned Siftwake subscriptions: Starter $99, Business $499 and Enterprise $999 per month. Checkout is not available yet.',
+    'Siftwake subscriptions: Starter $99, Business $499 and Enterprise $999 per month, in US dollars.',
 }
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const available = await billing().then(
+    (service) => service.checkoutAvailable,
+    () => false,
+  )
   return (
     <div className={styles.page}>
       <a className="skip-link" href="#pricing-content">
@@ -28,7 +37,7 @@ export default function PricingPage() {
           <h1>Pricing</h1>
           <p>Monthly plans for founders, product teams and app studios.</p>
         </div>
-        <Pricing />
+        <Pricing available={available} />
       </main>
     </div>
   )
