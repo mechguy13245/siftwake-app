@@ -11,8 +11,11 @@
   margin-left: 4px;
   padding: 1px 6px;
   border-radius: 5px;
-  font: 500 11px/1.5 var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
   letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   vertical-align: 1px;
   color: #55566b;
   background: #efeff6;
@@ -162,15 +165,18 @@
 }
 
 /* Insight groups */
+/* Each product is a panel of full-width rows, so claims keep one width however many there are. */
 .groups {
   display: grid;
-  gap: 22px;
+  gap: 16px;
 }
 .groupHeader {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  min-height: 46px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
 }
 .groupHeader :global(.identity) {
   width: 24px;
@@ -302,7 +308,8 @@
   color: var(--muted);
 }
 .runDuration {
-  font: 500 12px/1.5 var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .outcome {
@@ -333,10 +340,6 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--muted);
-}
-.runNote code {
-  font: 500 11.5px var(--mono);
-  color: #4d4e63;
 }
 .facts {
   display: grid;
@@ -371,13 +374,30 @@
 .diagnostics {
   margin-top: 8px;
 }
-.diagnostics summary {
-  display: flex;
+.diagnostics > summary {
+  display: inline-flex;
   align-items: center;
+  gap: 4px;
   width: fit-content;
   min-height: 24px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  list-style: none;
   cursor: pointer;
   font-weight: 600;
+}
+.diagnostics > summary::-webkit-details-marker {
+  display: none;
+}
+.diagnostics > summary:hover {
+  background: #f7ebcf;
+}
+.diagnostics > summary svg {
+  transition: transform 0.14s;
+}
+.diagnostics[open] > summary svg {
+  transform: rotate(180deg);
 }
 .diagnosticFacts {
   display: grid;

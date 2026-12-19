@@ -25,12 +25,7 @@ const checkLabels = {
 export function timeOfDay(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  })
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 }
 
 /** Compact cards clamp the reason to two lines; opening Research details shows it in full. */
@@ -113,17 +108,20 @@ export function CompetitorCard({
 export function InsightCard({
   observation,
   compact = false,
+  wide = false,
   showProduct = true,
   level = 4,
 }: {
   observation: SiteObservation
   compact?: boolean
+  /** A full-width list row: type, claim and attribution side by side where space allows. */
+  wide?: boolean
   showProduct?: boolean
   level?: 4 | 5
 }) {
   const Title = level === 5 ? 'h5' : 'h4'
   return (
-    <article className={styles.insight} data-compact={compact || undefined}>
+    <article className={styles.insight} data-compact={compact || undefined} data-wide={wide || undefined}>
       <div className={styles.insightMeta}>
         <span className={styles.kind} data-kind={observation.kind}>
           {kindLabels[observation.kind]}

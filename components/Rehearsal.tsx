@@ -197,7 +197,9 @@ function Session({
             </>
           ) : !response ? (
             <>
-              <p className="eyebrow">{observed ? 'Observed task' : 'Practice only'} · fictional data</p>
+              <p className="rehearsal-mode">
+                {observed ? 'Observed task' : 'Practice only'} · fictional data
+              </p>
               {travel ? (
                 <>
                   <p>

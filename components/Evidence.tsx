@@ -118,10 +118,10 @@ export function EvidenceDetails({
         <div className="review-notice">
           <p>
             {manualThemes(entry).length === 1
-              ? 'This text contains instructions. It can only be kept as context.'
+              ? 'Contains instructions, so it can only be kept as context.'
               : entry.language && !/^en(?:$|[-_])/i.test(entry.language)
-                ? 'Automatic analysis covers English only. This record needs a manual review.'
-                : 'No topic matched this record. It needs a manual review.'}
+                ? 'Not in English, so it needs a manual review.'
+                : 'No topic matched, so it needs a manual review.'}
           </p>
           {!canWrite && <p>An owner or analyst can classify this record.</p>}
           {canWrite && (
@@ -287,7 +287,7 @@ export function EvidenceSaveNotice({
         <div className="evidence-notice-row">
           <CircleCheck size={16} />
           <span>
-            <b>Saved outside this view</b> The current filters hide this record.
+            <b>Saved outside this view</b> Your filters hide it.
           </span>
           <button className="text-action" onClick={() => view(saved)}>
             View record
@@ -298,7 +298,7 @@ export function EvidenceSaveNotice({
         <div className="evidence-notice-row">
           <History size={16} />
           <span>
-            <b>{formatCount(impacted.length, 'decision')} to recheck</b> They cite this record.
+            <b>{formatCount(impacted.length, 'decision')} to recheck</b>
           </span>
           <span className="evidence-notice-links">
             {impacted.map((d) => (
@@ -393,8 +393,8 @@ export function Inbox({
           title="No customer feedback yet"
           body={
             data.user.role === 'reviewer'
-              ? 'Your team can add authorized notes or connect a source.'
-              : 'Start with a research note, an interview, or a CSV of approved feedback.'
+              ? 'Your team can add notes or connect a source.'
+              : 'Add a note, an interview or a CSV of approved feedback.'
           }
           icon={<FileText />}
         >
@@ -465,7 +465,7 @@ export function Inbox({
           headingLevel={2}
           icon={<ListFilter />}
           title="No matching records"
-          body="Try another search, or reset the filters above."
+          body="Try another search or reset the filters."
         />
       )}
     </section>
@@ -502,9 +502,7 @@ function ClassificationFields({ entry }: { entry: Evidence }) {
           ))}
         </select>
       </label>
-      <p className="muted footnote">
-        This saves your classification and updates the brief. Records kept as context stay out of findings.
-      </p>
+      <p className="muted footnote">Records kept as context stay out of findings.</p>
     </>
   )
 }
@@ -712,8 +710,8 @@ export function EvidenceEditor({
               </p>
               {result.market.other + result.market.unknown > 0 && (
                 <p>
-                  Only {result.market.country} records can support a test. The others stay visible as context.
-                  {result.market.unknown > 0 && ' Edit a record in Evidence if you can verify its country.'}
+                  Only {result.market.country} records can support a test; the rest stay as context.
+                  {result.market.unknown > 0 && ' Edit a record if you can verify its country.'}
                 </p>
               )}
             </div>
@@ -749,8 +747,8 @@ export function EvidenceEditor({
             {removing ? (
               <>
                 <p>
-                  Remove this record and the analysis based on it? Related decisions may be invalidated. This
-                  action cannot be undone.
+                  Remove this record and its analysis? Linked decisions may be invalidated. This action cannot
+                  be undone.
                 </p>
                 <blockquote>{original?.text}</blockquote>
               </>
@@ -790,9 +788,9 @@ export function EvidenceEditor({
                 <p className="evidence-note">
                   <Languages size={15} />
                   <span>
-                    Automatic analysis covers English only.{' '}
-                    {method === 'csv' ? 'Set the language column' : 'Enter a language code below'} (e.g. es
-                    for Spanish) to flag other languages for manual review.
+                    Automatic analysis covers English only;{' '}
+                    {method === 'csv' ? 'set the language column' : 'add a language code below'} (e.g. es) for
+                    other languages.
                   </span>
                 </p>
                 {method === 'note' ? (
@@ -935,9 +933,9 @@ export function EvidenceEditor({
                   <>
                     <div className="evidence-upload">
                       <p>
-                        Include text, product, kind and date. Use <strong>{w.product.name}</strong> or a
-                        competitor. Add country when known. Only <strong>{w.product.country}</strong> records
-                        can support a test. Use a unique externalId to update a record later.
+                        Each row needs text, product (<strong>{w.product.name}</strong> or a competitor), kind
+                        and date. Only <strong>{w.product.country}</strong> rows can support a test; reuse an
+                        externalId to update a row.
                       </p>
                       <div className="row">
                         <button className="btn" type="button" onClick={() => fileInput.current?.click()}>
@@ -959,7 +957,7 @@ export function EvidenceEditor({
                     </div>
                     <details className="extra">
                       <summary>Example CSV row and accepted values</summary>
-                      <p>Example for the template, with a five-star review from your focus market</p>
+                      <p>A five-star review from your focus market:</p>
                       <code className="csv-example">
                         {[
                           '"Quick, easy export"',
@@ -978,8 +976,7 @@ export function EvidenceEditor({
                       </code>
                       <p>Product names · {products.join(' · ')}</p>
                       <p>
-                        Use YYYY-MM-DD for dates, a two-letter country code and a rating from 1 to 5. Leave
-                        unknown optional fields blank.
+                        Dates YYYY-MM-DD, two-letter country codes, ratings 1–5. Leave unknown fields blank.
                       </p>
                     </details>
                     <input
@@ -1030,15 +1027,13 @@ export function EvidenceEditor({
                       />
                     </label>
                     <span className="muted footnote">
-                      Kinds include {Object.keys(kindNames).join(', ')}. Dates use YYYY-MM-DD. Events require
-                      numerator, denominator and your own product name.
+                      Kinds: {Object.keys(kindNames).join(', ')}. Events need numerator, denominator and your
+                      own product.
                     </span>
                   </>
                 )}
                 {w.demo ? (
-                  <p className="footnote muted">
-                    Use fictional records only. All evidence in this workspace is labeled as sample data.
-                  </p>
+                  <p className="footnote muted">Sample workspace: use fictional records only.</p>
                 ) : (
                   <label className="consent evidence-consent">
                     <input

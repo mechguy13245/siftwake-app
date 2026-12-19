@@ -208,7 +208,7 @@ function TraceHistory({ runs, close }: { runs: ResearchRun[]; close: () => void 
               <span aria-hidden className="eval-track">
                 <span style={{ width: Math.min(100, (100 * time) / Math.max(run.durationMs, 1)) + '%' }} />
               </span>
-              <span className="mono">{elapsed(time)}</span>
+              <span className="eval-step-time">{elapsed(time)}</span>
             </div>
           ))}
           <p className="footnote">Each bar shows a stage’s share of the total duration.</p>

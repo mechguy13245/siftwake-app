@@ -1,7 +1,7 @@
 import type { Evidence, Workspace } from '../../lib/types'
 import type { DiscoveredCompetitor, Discovery, SiteChange, SiteObservation } from '../../lib/discovery/types'
 import { formatDate } from '../ui'
-import { sameProduct } from '../research'
+import { excerpt, observationText, sameProduct } from '../research'
 
 export type RelationshipFilter = 'all' | DiscoveredCompetitor['relationship']
 type CheckState = 'checked' | 'unavailable' | 'pending'
@@ -66,6 +66,21 @@ export const checkLabels: Record<CheckState, string> = {
   checked: 'Checked',
   unavailable: 'Page unavailable',
   pending: 'Not yet checked',
+}
+
+const leadIn =
+  /^(?:the )?vendor (?:says|states|claims|advertises|describes|lists|offers|reports)(?: that)?\s+/i
+
+/**
+ * Short claim text for the comparison. Its "Vendor claims" header and dated
+ * cells already attribute it, so a leading "Vendor says" is dropped here; the
+ * profile keeps the full original wording. Claims are cut at a word near 80
+ * characters so the offer or price survives; ones only slightly longer stay whole.
+ */
+export function claimExcerpt(detail: string) {
+  const text = observationText(detail).replace(leadIn, '')
+  const claim = text.charAt(0).toUpperCase() + text.slice(1)
+  return claim.length <= 92 ? claim : excerpt(claim, 80).replace(/[,;:]…$/, '…')
 }
 
 /** Compact date for dense layouts; the year appears only when it is not the current one. */

@@ -235,7 +235,7 @@
   align-items: center;
   gap: 10px;
 }
-.eval-stage .mono {
+.eval-stage .eval-step-time {
   text-align: right;
 }
 .eval-track {

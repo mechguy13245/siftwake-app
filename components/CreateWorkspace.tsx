@@ -160,7 +160,14 @@ export function CreateWorkspace({
                 value={website}
                 onChange={(event) => setWebsite(event.target.value)}
                 onBlur={() => setCheckWebsite(true)}
-                onInvalid={() => setCheckWebsite(true)}
+                onInvalid={(event) => {
+                  setCheckWebsite(true)
+                  // The inline message explains a malformed address; skip the duplicate browser bubble.
+                  if (event.currentTarget.validity.customError) {
+                    event.preventDefault()
+                    event.currentTarget.focus()
+                  }
+                }}
               />
             </span>
             {websiteProblem && (

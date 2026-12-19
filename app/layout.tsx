@@ -21,7 +21,7 @@ export const metadata = {
   },
   icons: { icon: '/brand/favicon.svg' },
   description:
-    'Compare competitor feedback, review the evidence and decide what to test next in your private Siftwake studio.',
+    'Track what competitors change on their websites, see the source behind every claim and decide what to investigate next in your private Siftwake studio.',
 }
 export default function Layout({ children }: { children: ReactNode }) {
   return (

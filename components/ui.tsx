@@ -31,15 +31,20 @@ export const toneLabels = {
   mixed: 'Mixed',
   neutral: 'Neutral',
 }
+/**
+ * Calendar dates (YYYY-MM-DD, e.g. a decision due date) format in UTC so they never move a day,
+ * and have no time of day. Timestamps (checks, runs, evidence times) format in the viewer's own
+ * time zone without a zone label.
+ */
 export function formatDate(value: string, year = true, time = false) {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return 'Unknown date'
+  const calendar = /^\d{4}-\d{2}-\d{2}$/.test(value)
   return d.toLocaleString('en-US', {
     day: 'numeric',
     month: 'short',
     year: year ? 'numeric' : undefined,
-    timeZone: 'UTC',
-    ...(time ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}),
+    ...(calendar ? { timeZone: 'UTC' } : time ? { hour: 'numeric', minute: '2-digit' } : {}),
   })
 }
 export function iso(day = 0) {

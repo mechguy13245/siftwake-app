@@ -177,19 +177,19 @@
   min-width: 620px;
 }
 .colProduct {
-  width: 18%;
+  width: 16.5%;
 }
 .colRelationship {
   width: 11.5%;
 }
 .colClaim {
-  width: 15.5%;
+  width: 16.5%;
 }
 .colFeatures {
   width: 16.5%;
 }
 .colChange {
-  width: 11%;
+  width: 10.5%;
 }
 .colCheck {
   width: 12%;
@@ -205,7 +205,7 @@
 }
 .matrix :is(th, td),
 .watchlist :is(th, td) {
-  padding: 14px 11px;
+  padding: 13px 11px;
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
@@ -320,13 +320,10 @@
   line-height: 1.35;
 }
 .domain {
-  max-width: 100%;
-  overflow: hidden;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .domainLink {
   font-size: 12px;
@@ -352,46 +349,27 @@
   background: #e9f7bd;
   color: var(--ink);
 }
+/* Claim, change and release text arrive pre-cut at a word boundary, so nothing clamps mid-word. */
 .claim {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.claimItem {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
-.claimItem + .claimItem {
-  margin-top: 6px;
-}
-.claimTitle,
-.releaseText,
-.claimItem b,
-.claimItem p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
+.claim b {
   color: var(--ink);
-  font-weight: 520;
-}
-.claimItem b {
-  -webkit-line-clamp: 2;
   font-weight: 580;
+  line-height: 1.4;
 }
-.claimItem p {
+.claim p {
   color: #45465c;
-  font-size: 12.5px;
-  font-weight: 400;
+  font-size: 12px;
   line-height: 1.45;
 }
-.claimItem[data-compact] p,
-.releaseText {
-  -webkit-line-clamp: 2;
+.claim > .meta {
+  margin-top: 2px;
 }
 .releaseText {
-  font-weight: 450;
+  color: var(--ink);
 }
 .meta {
   color: var(--muted);
@@ -415,7 +393,7 @@
   display: inline-flex;
   align-items: flex-start;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 560;
   overflow-wrap: normal;
 }

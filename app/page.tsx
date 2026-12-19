@@ -15,7 +15,6 @@ import {
   FlaskConical,
   Layers,
   LayoutDashboard,
-  LoaderCircle,
   LogOut,
   LockKeyhole,
   Menu,
@@ -140,7 +139,7 @@ const successes: Record<string, string> = {
 }
 /** Website research actions. Their request can succeed while some pages could not be read. */
 const researchActions = ['discover', 'discoverCreate', 'discoveryRefresh']
-type Notice = { text: string; warning: boolean }
+type Notice = { text: string; warning: boolean; expanded?: boolean }
 
 export default function Page() {
   const [data, setData] = useState<Snapshot>()
@@ -254,7 +253,8 @@ export default function Page() {
     }
   }, [data, loading, problem])
   useEffect(() => {
-    if (!notice) return
+    // An expanded warning is being read, so it stays until dismissed.
+    if (!notice || notice.expanded) return
     // Warnings explain what could not be read, so they stay up longer.
     const timer = setTimeout(() => setNotice(undefined), notice.warning ? 9000 : 4600)
     return () => clearTimeout(timer)
@@ -342,25 +342,20 @@ export default function Page() {
       setPending('')
     }
   }
-  if (loading || problem)
+  if (problem)
     return (
       <main className="gate">
         <Brand />
-        {problem ? (
-          <div className="gate-panel">
-            <ErrorText message={problem} />
-            <button className="btn" onClick={() => location.reload()}>
-              <RefreshCw size={15} />
-              Retry
-            </button>
-          </div>
-        ) : (
-          <span className="gate-status" role="status">
-            <LoaderCircle size={16} className="spin" /> Opening research workspace…
-          </span>
-        )}
+        <div className="gate-panel">
+          <ErrorText message={problem} />
+          <button className="btn" onClick={() => location.reload()}>
+            <RefreshCw size={15} />
+            Retry
+          </button>
+        </div>
       </main>
     )
+  if (loading) return <Skeleton />
   if (!data) return <Login local={local} act={act} busy={!!pending} />
   return (
     <>
@@ -373,16 +368,92 @@ export default function Page() {
         busy={!!pending}
         pending={pending}
       />
-      {notice && (
-        <div role="status" className="toast" data-tone={notice.warning ? 'warning' : undefined}>
-          {notice.warning ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
-          {notice.text}
-          <button aria-label="Dismiss message" onClick={() => setNotice(undefined)}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      {notice && <Toast notice={notice} update={setNotice} dismiss={() => setNotice(undefined)} />}
     </>
+  )
+}
+
+/** First load: the shape of the app frame instead of a spinner. It has no headings on purpose. */
+function Skeleton() {
+  return (
+    <div className="app-skeleton" aria-busy="true">
+      <p className="sr-only" role="status">
+        Loading workspace
+      </p>
+      <div className="rail" aria-hidden="true">
+        <Brand inverse />
+        <span className="bone bone-switch" />
+        {groups.map(({ label, tabs }) => (
+          <Fragment key={label}>
+            <span className="bone bone-eyebrow" />
+            {tabs.map((tab) => (
+              <span key={tab} className="bone bone-nav" />
+            ))}
+          </Fragment>
+        ))}
+      </div>
+      <div className="mobile-nav" aria-hidden="true">
+        <span className="bone bone-menu" />
+        <Brand />
+        <span className="bone bone-switcher" />
+      </div>
+      <div className="main" aria-hidden="true">
+        <div className="content">
+          <span className="bone bone-context" />
+          <span className="bone bone-title" />
+          <span className="bone bone-subtitle" />
+          <div className="skeleton-cards">
+            {['wide', '', ''].map((size, i) => (
+              <div key={i} className={'panel skeleton-card ' + size}>
+                <span className="bone" />
+                <span className="bone" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Phone toasts show a warning's first sentence; the rest stays in the live region and behind More. */
+function Toast({
+  notice,
+  update,
+  dismiss,
+}: {
+  notice: Notice
+  update: (next: Notice) => void
+  dismiss: () => void
+}) {
+  const end = notice.warning ? notice.text.search(/[.!?]\s/) : -1
+  const lead = end < 0 ? notice.text : notice.text.slice(0, end + 1)
+  const rest = end < 0 ? '' : notice.text.slice(end + 2)
+  return (
+    <div
+      role="status"
+      className="toast"
+      data-tone={notice.warning ? 'warning' : undefined}
+      data-expanded={notice.expanded || undefined}
+    >
+      {notice.warning ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+      <span className="toast-text">
+        {lead}
+        {rest && <span className="toast-rest"> {rest}</span>}
+      </span>
+      {rest && (
+        <button
+          className="toast-more"
+          aria-expanded={!!notice.expanded}
+          onClick={() => update({ ...notice, expanded: !notice.expanded })}
+        >
+          {notice.expanded ? 'Less' : 'More'}
+        </button>
+      )}
+      <button aria-label="Dismiss message" onClick={dismiss}>
+        <X size={15} />
+      </button>
+    </div>
   )
 }
 

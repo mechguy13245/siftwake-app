@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, Globe2, Layers3, RefreshCw, Search, Users2 } from 'lucide-react'
+import { ArrowRight, ChevronDown, Globe2, Layers3, RefreshCw, Search, Users2 } from 'lucide-react'
 import type { DiscoveryDiagnostics } from '../../lib/mastra/discovery'
 import type { Discovery, DiscoveryCoverage, SiteChange, SiteObservation } from '../../lib/discovery/types'
 import { Badge, formatCount, formatDate } from '../ui'
@@ -44,10 +44,12 @@ function duration(ms: number) {
   if (whole < 60) return whole + ' s'
   return Math.floor(whole / 60) + ' min' + (whole % 60 ? ' ' + (whole % 60) + ' s' : '')
 }
-/** Server-written details carry ISO dates; print them the way the rest of the page does. */
+/** The viewer's local calendar day, so changes group the way their local times read. */
 function dayOf(value: string) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
 }
 /** Newest vendor claims, competitors before your own product, one product per round. */
 function recentClaims(observations: SiteObservation[], ownName: string, limit: number) {
@@ -486,16 +488,22 @@ export function InsightsView({ discovery, id }: { discovery: Discovery; id: stri
       {groups.length ? (
         <div className={styles.groups}>
           {groups.map((group, index) => (
-            <section key={group.name} aria-labelledby={id + '-group-' + index}>
+            <section key={group.name} className={styles.panel} aria-labelledby={id + '-group-' + index}>
               <div className={styles.groupHeader}>
                 <Badge name={group.name} company={sameProduct(group.name, own)} />
                 <h4 id={id + '-group-' + index}>{group.name}</h4>
                 {sameProduct(group.name, own) && <span className={styles.tag}>Your product</span>}
                 <Count value={group.items.length} />
               </div>
-              <div className={styles.cards}>
+              <div className={styles.rows}>
                 {group.items.map((observation) => (
-                  <InsightCard key={observation.id} observation={observation} showProduct={false} level={5} />
+                  <InsightCard
+                    key={observation.id}
+                    observation={observation}
+                    showProduct={false}
+                    level={5}
+                    wide
+                  />
                 ))}
               </div>
             </section>
@@ -575,7 +583,9 @@ export function CoverageView({
           </p>
           {latestRun && (
             <details className={styles.diagnostics}>
-              <summary>Research diagnostics</summary>
+              <summary>
+                Research diagnostics <ChevronDown size={13} aria-hidden />
+              </summary>
               <dl className={styles.diagnosticFacts}>
                 <div>
                   <dt>Latest run</dt>
@@ -598,7 +608,9 @@ export function CoverageView({
                 )}
               </dl>
               <details className={styles.diagnostics}>
-                <summary>Technical details</summary>
+                <summary>
+                  Technical details <ChevronDown size={13} aria-hidden />
+                </summary>
                 <p>
                   Trace ID <code>{latestRun.traceId}</code>
                   {latestRun.failureCode && (

@@ -1,9 +1,8 @@
 import { useId } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '../ui'
-import { domain } from '../research'
 import { ofKind, type ProductRow } from './model'
-import { CheckStatus, Claims, LatestChange, RelationshipTag } from './parts'
+import { CheckStatus, Claims, Host, LatestChange, RelationshipTag } from './parts'
 import styles from '../Competitors.module.css'
 
 type MatrixProps = {
@@ -84,9 +83,7 @@ export function Matrix({ id, rows, emptyText, lastChecked, open }: MatrixProps) 
                     <Badge name={row.name} company={!row.competitor} />
                     <div>
                       <NameButton row={row} open={open} />
-                      <span className={styles.domain} title={domain(row.url)}>
-                        {domain(row.url)}
-                      </span>
+                      <Host url={row.url} />
                     </div>
                   </div>
                 </th>
@@ -127,9 +124,7 @@ export function Matrix({ id, rows, emptyText, lastChecked, open }: MatrixProps) 
               <Badge name={row.name} company={!row.competitor} />
               <div>
                 <NameButton row={row} open={open} />
-                <span className={styles.domain} title={domain(row.url)}>
-                  {domain(row.url)}
-                </span>
+                <Host url={row.url} />
               </div>
               <RelationshipTag row={row} />
             </div>

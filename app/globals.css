@@ -560,24 +560,94 @@ textarea.mono {
 .gate > .wordmark {
   width: 164px;
 }
-/* A short delay keeps fast loads from flashing the status line. */
-.gate-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  animation: appear 0.3s 0.25s ease-out both;
-}
-.gate-status > svg {
-  color: var(--accent);
-}
 .gate-panel {
   display: grid;
   justify-items: center;
   gap: 12px;
   width: min(420px, 100%);
   text-align: center;
+}
+/* First-load skeleton in the shape of the frame. A short delay keeps fast loads from flashing it,
+   and reduced motion turns off both the delay and the pulse. */
+.app-skeleton {
+  animation: appear 0.2s 0.15s ease-out both;
+}
+.bone {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: #19192c0f;
+  animation: bone-pulse 1.6s ease-in-out infinite;
+}
+.rail .bone {
+  background: #ffffff14;
+}
+@keyframes bone-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.bone-switch {
+  height: 52px;
+  margin-bottom: 8px;
+  border-radius: var(--radius);
+}
+.bone-eyebrow {
+  width: 45%;
+  height: 8px;
+  margin: 24px 10px 12px;
+}
+.bone-nav {
+  width: 65%;
+  height: 12px;
+  margin: 11px 10px;
+}
+.bone-menu {
+  width: 24px;
+  height: 24px;
+  margin: 0 6px;
+}
+.bone-switcher {
+  width: 124px;
+  height: 44px;
+  margin-left: auto;
+  border-radius: var(--radius);
+}
+.bone-context {
+  width: 160px;
+  height: 10px;
+}
+.bone-title {
+  width: 220px;
+  height: 22px;
+  margin: 10px 0;
+}
+.bone-subtitle {
+  width: min(360px, 80%);
+  margin-bottom: 28px;
+}
+.skeleton-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.skeleton-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  height: 180px;
+  padding: 20px;
+}
+.skeleton-card.wide {
+  grid-column: 1 / -1;
+  height: 112px;
+}
+.skeleton-card .bone {
+  width: 70%;
+}
+.skeleton-card .bone:first-child {
+  width: 35%;
+  height: 14px;
 }
 .sign-in {
   display: grid;
@@ -732,13 +802,17 @@ textarea.mono {
 .toast[data-tone='warning'] > svg {
   color: #f5c46b;
 }
+.toast-text {
+  min-width: 0;
+}
 .toast button {
   display: grid;
   place-items: center;
   flex: none;
-  width: 30px;
+  min-width: 30px;
   height: 30px;
   margin-left: 4px;
+  padding: 0 6px;
   border-radius: 6px;
   color: #c9c8dc;
 }
@@ -750,10 +824,24 @@ textarea.mono {
   outline-color: var(--sw-lime);
   outline-offset: 0;
 }
+/* Wide screens show the whole warning; phones show its first sentence and More. */
+.toast .toast-more {
+  display: none;
+  margin-left: 0;
+  color: #dcd9ff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
 @keyframes toast-in {
   from {
     opacity: 0;
     transform: translate(-50%, 8px);
+  }
+}
+@keyframes toast-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 @keyframes appear {
@@ -1127,12 +1215,47 @@ textarea.mono {
   padding: 24px clamp(20px, 2.1vw, 28px);
 }
 .lead-insight {
-  align-items: flex-start;
+  container-type: inline-size;
   border-right: 1px solid var(--line);
   background: linear-gradient(150deg, #f1f0ff, #fcfcff 62%);
 }
 .brief-solo .lead-insight {
   border: 0;
+}
+.lead-grid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lead-main,
+.lead-evidence {
+  width: 100%;
+  min-width: 0;
+}
+/* A wide lead card (stacked above the chart, or shown alone) reads as claim beside evidence. */
+@container (min-width: 640px) {
+  .lead-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'main evidence'
+      'actions evidence';
+    column-gap: 32px;
+  }
+  .lead-main {
+    grid-area: main;
+  }
+  .lead-evidence {
+    grid-area: evidence;
+  }
+  .lead-evidence > :first-child {
+    margin-top: 0;
+  }
+  .lead-grid > .lead-actions {
+    grid-area: actions;
+  }
 }
 /* Side by side, the chart's period targets would drop below 24px wide. */
 @media (max-width: 1240px) {
@@ -1345,7 +1468,14 @@ textarea.mono {
   padding-bottom: 20px;
 }
 .chart-head {
+  flex-wrap: nowrap;
   align-items: flex-start;
+}
+.chart-head > div {
+  min-width: 0;
+}
+.chart-head select {
+  flex: none;
 }
 .chart-head h2 {
   font-size: 15px;
@@ -1355,9 +1485,15 @@ textarea.mono {
   color: var(--muted);
   font-size: 12px;
 }
-/* --periods is the bar count. Each period keeps a 24px target (44px for touch); narrow plots scroll. */
+.chart-frame {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+/* --periods is the bar count. Each period keeps a 24px target; only the smallest phones scroll. */
 .chart-scroll {
-  --period-min: 24px;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
@@ -1369,7 +1505,30 @@ textarea.mono {
 }
 .chart-scroll > .plot,
 .chart-scroll > .chart-labels {
-  min-width: calc(var(--periods) * var(--period-min));
+  min-width: calc(var(--periods) * 24px);
+}
+/* When earlier periods are scrolled out of view, fade the edge and say so. */
+.chart-frame[data-earlier]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 44px;
+  background: linear-gradient(to right, white 35%, #ffffff00);
+  pointer-events: none;
+}
+.chart-earlier {
+  position: absolute;
+  z-index: 2;
+  bottom: 14px;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 560;
+  pointer-events: none;
 }
 .plot {
   position: relative;
@@ -1837,9 +1996,15 @@ html:has(dialog[open]) {
   line-height: 1.3;
   letter-spacing: -0.03em;
 }
+/* The overline reads like the page context line: sentence case, muted, not mono caps. */
 .dialog-title .eyebrow {
-  margin-bottom: 4px;
-  color: var(--accent);
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
 }
 /* Centre the close button on the first title line without making the bar taller. */
 .dialog-title button {
@@ -2663,6 +2828,34 @@ html:has(dialog[open]) {
   .mobile-nav {
     padding: 8px 16px 8px 12px;
   }
+  /* Docked above the safe area; a warning shows its first sentence until expanded. */
+  .toast {
+    right: 12px;
+    bottom: calc(env(safe-area-inset-bottom) + 12px);
+    left: 12px;
+    width: auto;
+    max-width: 560px;
+    margin-inline: auto;
+    transform: none;
+    animation-name: toast-up;
+  }
+  .toast:not([data-expanded]) .toast-rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .toast .toast-more {
+    display: grid;
+  }
+  .skeleton-cards {
+    grid-template-columns: 1fr;
+  }
+  .skeleton-card {
+    height: 128px;
+  }
   .panel-top {
     padding: 13px 17px;
     min-height: 56px;
@@ -2736,13 +2929,41 @@ html:has(dialog[open]) {
   .chart-head p {
     font-size: 11.5px;
   }
+  /* The plot bleeds to the card edges so all periods fit at 24px on most phones. */
+  .chart-frame {
+    margin-inline: -18px;
+  }
+  .chart-scroll {
+    margin-right: 0;
+    padding-right: 0;
+  }
   .plot {
-    margin: 20px 0 0 17px;
+    margin: 20px 0 0;
     min-height: 103px;
     flex-basis: 103px;
   }
   .chart-labels {
-    margin: 8px 0 12px 17px;
+    margin: 8px 0 12px;
+    padding-inline: 10px;
+  }
+  .gridline span {
+    position: sticky;
+    z-index: 2;
+    top: auto;
+    right: auto;
+    left: 6px;
+    display: inline-block;
+    padding: 0 3px;
+    border-radius: 4px;
+    background: #ffffffd9;
+    transform: translateY(-110%);
+  }
+  .gridline.bottom span {
+    display: none;
+  }
+  .chart-earlier {
+    bottom: 10px;
+    left: 8px;
   }
   .panel-top {
     padding-inline: 15px;
@@ -2876,7 +3097,7 @@ html:has(dialog[open]) {
     min-width: 44px !important;
   }
   .toast button {
-    width: 44px;
+    min-width: 44px;
     height: 44px;
   }
 }
@@ -2979,9 +3200,6 @@ html:has(dialog[open]) {
 }
 /* Touch targets for the research screens' compact controls. */
 @media (pointer: coarse) {
-  .chart-scroll {
-    --period-min: 44px;
-  }
   .inline-help {
     width: 44px;
     height: 44px;

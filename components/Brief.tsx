@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   BookOpenCheck,
+  ChevronLeft,
   ChevronRight,
   CircleHelp,
   FileSearch,
@@ -62,10 +63,13 @@ function ActivityChart({
   const [detail, setDetail] = useState<number>()
   const [filter, setFilter] = useState<Mood>()
   const scroller = useRef<HTMLDivElement>(null)
-  // Narrow plots scroll sideways so every period stays a full-size target. Start at the newest.
+  const [earlier, setEarlier] = useState(false)
+  // Periods keep a 24px target, so the smallest phones scroll a little. Start at the newest period.
   useLayoutEffect(() => {
     const el = scroller.current
-    if (el) el.scrollLeft = el.scrollWidth
+    if (!el) return
+    el.scrollLeft = el.scrollWidth
+    setEarlier(el.scrollLeft > 1)
   }, [interval])
   const today = iso()
   const { series, counts } = useMemo(() => {
@@ -90,13 +94,14 @@ function ActivityChart({
   const tones = chartTones.filter((t) => counts[t] > 0 || filter === t)
   const total = series.reduce((n, b) => n + b.entries.length, 0)
   const visible = active?.values ?? counts
+  const range = dateLabel(series[0].a) + ' – ' + dateLabel(series.at(-1)!.b - ms)
   return (
     <section className="chart" aria-label="Evidence volume over time">
       <div className="section-row chart-head">
         <div>
           <h2>Evidence volume</h2>
           <p aria-live="polite">
-            All markets · {active ? active.label + ' · ' : ''}
+            All markets · {active ? active.label : range} ·{' '}
             {formatCount(active?.entries.length ?? total, 'record')}
             {!active && (
               <>
@@ -124,58 +129,66 @@ function ActivityChart({
           ))}
         </select>
       </div>
-      <div
-        className="chart-scroll"
-        ref={scroller}
-        style={{ '--periods': total ? series.length : 0 } as CSSProperties}
-      >
-        <div className="plot" onMouseLeave={() => setFocus(undefined)}>
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className={'gridline' + (i === 0 ? ' bottom' : '')}
-              style={{ bottom: (i * 100) / 3 + '%' }}
-            >
-              <span>{step * i}</span>
-            </div>
-          ))}
-          {series.map(({ label, entries, values }, i) => {
-            const description = tones
-              .filter((t) => values[t])
-              .map((t) => values[t] + ' ' + toneNames[t])
-              .join(', ')
-            return (
-              <button
-                disabled={!entries.length}
+      <div className="chart-frame" data-earlier={earlier || undefined}>
+        <div
+          className="chart-scroll"
+          ref={scroller}
+          style={{ '--periods': total ? series.length : 0 } as CSSProperties}
+          onScroll={(e) => setEarlier(e.currentTarget.scrollLeft > 1)}
+        >
+          <div className="plot" onMouseLeave={() => setFocus(undefined)}>
+            {[0, 1, 2, 3].map((i) => (
+              <div
                 key={i}
-                className={'period' + (active && i !== focus ? ' dim' : '')}
-                aria-label={label + ' · ' + description}
-                onMouseEnter={() => setFocus(i)}
-                onFocus={() => setFocus(i)}
-                onBlur={() => setFocus(undefined)}
-                onClick={() => setDetail(i)}
+                className={'gridline' + (i === 0 ? ' bottom' : '')}
+                style={{ bottom: (i * 100) / 3 + '%' }}
               >
-                {chartTones.map((t) =>
-                  values[t] ? (
-                    <span
-                      key={t}
-                      className={'bar fill-' + t}
-                      style={{ height: (100 * values[t]) / top + '%' }}
-                    />
-                  ) : null,
-                )}
-              </button>
-            )
-          })}
-          {!total && <div className="no-period">No records for this period</div>}
+                <span>{step * i}</span>
+              </div>
+            ))}
+            {series.map(({ label, entries, values }, i) => {
+              const description = tones
+                .filter((t) => values[t])
+                .map((t) => values[t] + ' ' + toneNames[t])
+                .join(', ')
+              return (
+                <button
+                  disabled={!entries.length}
+                  key={i}
+                  className={'period' + (active && i !== focus ? ' dim' : '')}
+                  aria-label={label + ' · ' + description}
+                  onMouseEnter={() => setFocus(i)}
+                  onFocus={() => setFocus(i)}
+                  onBlur={() => setFocus(undefined)}
+                  onClick={() => setDetail(i)}
+                >
+                  {chartTones.map((t) =>
+                    values[t] ? (
+                      <span
+                        key={t}
+                        className={'bar fill-' + t}
+                        style={{ height: (100 * values[t]) / top + '%' }}
+                      />
+                    ) : null,
+                  )}
+                </button>
+              )
+            })}
+            {!total && <div className="no-period">No records for this period</div>}
+          </div>
+          <div className="chart-labels">
+            {[0, 0.33, 0.66, 1].map((p, i) => (
+              <span key={i}>
+                {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
+              </span>
+            ))}
+          </div>
         </div>
-        <div className="chart-labels">
-          {[0, 0.33, 0.66, 1].map((p, i) => (
-            <span key={i}>
-              {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
-            </span>
-          ))}
-        </div>
+        {earlier && (
+          <span className="chart-earlier" aria-hidden>
+            <ChevronLeft size={13} /> Earlier
+          </span>
+        )}
       </div>
       <div className="legend" role="group" aria-label="Sentiment">
         {tones.map((t) => (
@@ -367,23 +380,23 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
           body={
             reviewer
               ? w.setupRequired
-                ? 'An owner or analyst can set up customer research. Website research stays in Overview.'
+                ? 'An owner or analyst can set up customer research.'
                 : w.product.question
               : w.setupRequired
-                ? 'Add a market and research question, then import interviews, support conversations or reviews. Website research stays in Overview.'
-                : 'Import interviews, support conversations or reviews. Website observations stay separate in Overview.'
+                ? 'Add a market and question, then import customer feedback.'
+                : 'Import interviews, support conversations or reviews.'
           }
         >
           <ul className="research-steps">
             <li>
               <ListOrdered size={17} />
               <b>Ranked findings</b>
-              <span>Topics ordered by repeated friction</span>
+              <span>Topics by repeated friction</span>
             </li>
             <li>
               <Quote size={17} />
               <b>Cited quotes</b>
-              <span>Every finding links to its records</span>
+              <span>Each finding cites its records</span>
             </li>
             <li>
               <BookOpenCheck size={17} />
@@ -413,9 +426,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
           title="No current brief"
           body={
             w.analysisError ||
-            (reviewer
-              ? 'An owner or analyst can run the analysis to group this evidence into findings.'
-              : 'Run analysis to group the evidence into ranked findings.')
+            (reviewer ? 'An owner or analyst can run the analysis.' : 'Run analysis to rank findings.')
           }
         >
           <div className="brief-ready">
@@ -433,33 +444,37 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
       <div className={'highlights' + (recent ? '' : ' brief-solo')}>
         <article className="lead-insight">
           {gap ? (
-            <>
-              <div className="lead-top">
-                <span className="priority">
-                  <FileSearch size={14} /> More evidence needed
-                </span>
-              </div>
-              <h2>We can’t answer this question yet</h2>
-              <p className="lead-claim">{gap}</p>
-              <div className="basis">
-                <p className="finding-stats">
-                  {w.product.country && (
-                    <>
-                      <strong>{w.product.country}</strong>
-                      {' · '}
-                    </>
-                  )}
-                  <span>0 matching feedback items</span>
-                </p>
-              </div>
-              {chosen && (
-                <div className="lead-plan">
-                  <b>
-                    {top?.theme} · {decisionNames[chosen.action]}
-                  </b>
-                  <DecisionPlan decision={chosen} className="finding-facts" />
+            <div className="lead-grid">
+              <div className="lead-main">
+                <div className="lead-top">
+                  <span className="priority">
+                    <FileSearch size={14} /> More evidence needed
+                  </span>
                 </div>
-              )}
+                <h2>We can’t answer this question yet</h2>
+                <p className="lead-claim">{gap}</p>
+              </div>
+              <div className="lead-evidence">
+                <div className="basis">
+                  <p className="finding-stats">
+                    {w.product.country && (
+                      <>
+                        <strong>{w.product.country}</strong>
+                        {' · '}
+                      </>
+                    )}
+                    <span>0 matching feedback items</span>
+                  </p>
+                </div>
+                {chosen && (
+                  <div className="lead-plan">
+                    <b>
+                      {top?.theme} · {decisionNames[chosen.action]}
+                    </b>
+                    <DecisionPlan decision={chosen} className="finding-facts" />
+                  </div>
+                )}
+              </div>
               <div className="lead-actions">
                 {!reviewer && (
                   <button className="btn primary" onClick={add}>
@@ -470,49 +485,54 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                   {reviewer ? 'View question and market' : 'Check question and market'}
                 </button>
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              <div className="lead-top">
-                <span className="priority">
-                  <LeadIcon size={14} />
-                  {chosen
-                    ? 'Team decision · ' + decisionNames[chosen.action]
-                    : top
-                      ? rankLabel[top.recommendation]
-                      : 'Review needed'}
-                </span>
-                {top && <span className="lead-theme">{top.theme}</span>}
+            <div className="lead-grid">
+              <div className="lead-main">
+                <div className="lead-top">
+                  <span className="priority">
+                    <LeadIcon size={14} />
+                    {chosen
+                      ? 'Team decision · ' + decisionNames[chosen.action]
+                      : top
+                        ? rankLabel[top.recommendation]
+                        : 'Review needed'}
+                  </span>
+                  {top && <span className="lead-theme">{top.theme}</span>}
+                </div>
+                <h2>{top?.title ?? 'Gather more evidence'}</h2>
+                {chosen ? (
+                  <div className="lead-plan">
+                    <DecisionPlan decision={chosen} className="finding-facts" />
+                    {!!chosen.evidenceChanges?.length && (
+                      <p className="lead-alert">
+                        <Flag size={14} /> Supporting details changed; recheck this decision.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="lead-claim">{top?.test ?? a.summary}</p>
+                )}
               </div>
-              <h2>{top?.title ?? 'Gather more evidence'}</h2>
-              {chosen ? (
-                <div className="lead-plan">
-                  <DecisionPlan decision={chosen} className="finding-facts" />
-                  {!!chosen.evidenceChanges?.length && (
-                    <p className="lead-alert">
-                      <Flag size={14} /> Supporting details changed. Recheck this decision.
-                    </p>
+              {top && (
+                <div className="lead-evidence">
+                  <Basis finding={top} index={index} data={data} />
+                  {contra ? (
+                    <button className="counter-quote" onClick={() => view(contra)}>
+                      <Scale size={15} />
+                      <span>
+                        <b>
+                          Positive experience · {contra.product} · {kindNames[contra.kind]}
+                        </b>
+                        <q>{contra.text}</q>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ) : (
+                    <p className="no-counter">No positive experiences on this topic.</p>
                   )}
                 </div>
-              ) : (
-                <p className="lead-claim">{top?.test ?? a.summary}</p>
               )}
-              {top && <Basis finding={top} index={index} data={data} />}
-              {top &&
-                (contra ? (
-                  <button className="counter-quote" onClick={() => view(contra)}>
-                    <Scale size={15} />
-                    <span>
-                      <b>
-                        Positive experience · {contra.product} · {kindNames[contra.kind]}
-                      </b>
-                      <q>{contra.text}</q>
-                    </span>
-                    <ChevronRight size={15} />
-                  </button>
-                ) : (
-                  <p className="no-counter">No separate positive experiences identified.</p>
-                ))}
               <div className="lead-actions">
                 {top ? (
                   <>
@@ -530,7 +550,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                   </button>
                 )}
               </div>
-            </>
+            </div>
           )}
         </article>
         {recent && <ActivityChart index={index} rows={charted} view={view} />}
@@ -803,9 +823,7 @@ export function FindingDialog({
             <DecisionPlan decision={chosen} className="pairs" />
           </div>
         )}
-        {!relevant && (
-          <p className="finding-note">This topic does not answer the current question in this market.</p>
-        )}
+        {!relevant && chosen && <p className="finding-note">Outside the current question or market.</p>}
         {relevant && !chosen && (
           <details className="extra">
             <summary>Suggested approach and measures</summary>
@@ -847,8 +865,8 @@ export function FindingDialog({
         ) : (
           <div className="stack">
             <p className="muted">
-              The last two complete 14-day windows are compared within the same product, country, language and
-              source. An alert signals a change worth checking. It does not identify a cause.
+              Compares the last two complete 14-day windows per product, country, language and source. An
+              alert flags a change, not its cause.
             </p>
             {f.trends.length ? (
               f.trends.map((t, i) => (

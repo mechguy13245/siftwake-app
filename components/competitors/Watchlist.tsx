@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { ArrowRight, Radar } from 'lucide-react'
 import type { Competitor, Evidence, Snapshot } from '../../lib/types'
 import { Badge, formatCount, formatDate } from '../ui'
-import { SourceLink, domain, isWebUrl } from '../research'
+import { SourceLink, domain, excerpt, isWebUrl } from '../research'
 import { recordsFor } from './model'
 import styles from '../Competitors.module.css'
 
@@ -20,7 +20,7 @@ function Release({ release }: { release?: Evidence }) {
   if (!release) return <span className={styles.none}>None recorded</span>
   return (
     <div className={styles.claim}>
-      <span className={styles.releaseText}>{release.text}</span>
+      <span className={styles.releaseText}>{excerpt(release.text, 90)}</span>
       <span className={styles.meta}>
         <time dateTime={release.date}>{formatDate(release.date)}</time>
       </span>

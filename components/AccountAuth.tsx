@@ -50,9 +50,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
             <br />
             <em>build next.</em>
           </p>
-          <p className="sign-copy">
-            Compare competitor feedback, check the evidence and choose your next experiment.
-          </p>
+          <p className="sign-copy">Track what competitors change. Decide what to investigate.</p>
         </div>
       </aside>
       <section className="auth">

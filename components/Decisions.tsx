@@ -271,8 +271,8 @@ function DecisionEditor({ data, busy, act, finding, decision, close, saved }: Ed
         </label>
         <p className="footnote muted">
           {decision
-            ? 'The previous choice stays in correction history. Changing the decision type also moves earlier results there.'
-            : 'Saving records your review of this finding and its evidence.'}
+            ? 'The previous choice stays in history; a new decision type moves its results there too.'
+            : 'Saving records your review of this finding.'}
           {data.workspace.approved && ' The brief will return to Draft.'}
         </p>
         <ErrorText message={error} />
@@ -314,8 +314,8 @@ export function Decisions({
           title="No decisions recorded"
           body={
             data.workspace.analysis?.findings.length
-              ? 'Choose a finding in your decision brief, then track the action and what happened here.'
-              : 'Start with customer feedback. Your decision brief will help you choose what to test, investigate or watch.'
+              ? 'Log a decision from any finding in your brief.'
+              : 'Add customer feedback first; the brief suggests what to test.'
           }
         >
           <ol className="research-steps">
@@ -597,7 +597,7 @@ export function DecisionDetail({
             </p>
           </div>
           {invalidated && (
-            <ErrorText message="Supporting evidence changed or was removed. The original plan, reason and results were cleared to protect source content." />
+            <ErrorText message="Supporting evidence changed or was removed, so the plan, reason and results were cleared." />
           )}
           {!!d.evidenceChanges?.length && (
             <div className="decision-context">
@@ -703,9 +703,7 @@ export function DecisionDetail({
                   </div>
                 )}
                 {!checkin && d.shippedAt && !checkpointDay(d.shippedAt, Date.now()) && (
-                  <p className="footnote">
-                    Early outcomes stay in the log. Both follow-ups will still be scheduled.
-                  </p>
+                  <p className="footnote">Early outcomes stay in the log; both follow-ups stay scheduled.</p>
                 )}
                 <label className="field">
                   {checkin ? (d.action === 'watch' ? 'What changed?' : 'What did you learn?') : 'Result'}
@@ -751,9 +749,7 @@ export function DecisionDetail({
                       min={iso()}
                       defaultValue={d.action === 'watch' ? iso(7) : ''}
                     />
-                    <span className="footnote">
-                      Leave blank to finish without scheduling another check-in.
-                    </span>
+                    <span className="footnote">Leave blank to stop check-ins.</span>
                   </label>
                 )}
               </>
