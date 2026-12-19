@@ -14,13 +14,15 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Rss,
   ShieldCheck,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react'
+import { gnomePolicy, gnomeProduct } from '@/lib/gnome'
 import type { ControlProps, Product, Provider, Source, Act } from '@/lib/types'
-import { Badge, ErrorText, formatCount, formatDate, iso, Modal } from './ui'
+import { Badge, ErrorText, formatCount, formatDate, iso, Modal, WebLink } from './ui'
 import { CountryField } from './CountryField'
 import { Comparison } from './Comparison'
 import { Evaluations } from './Evaluations'
@@ -37,14 +39,14 @@ const providers: Record<Provider, string> = {
   play: 'Google Play',
   reddit: 'Reddit',
   licensed: 'Licensed feed',
+  gnome: 'GNOME Discourse (RSS)',
 }
-const instructions = {
+const instructions: Partial<Record<Provider, string>> = {
   apple: 'APP_ID, KEY_ID, ISSUER_ID and PRIVATE_KEY for an app you manage.',
   play: 'PACKAGE, CLIENT_EMAIL and PRIVATE_KEY for a publisher account you manage.',
   reddit:
     'CLIENT_ID, CLIENT_SECRET, USER_AGENT, QUERY and APPROVED=yes. Written commercial approval required.',
   licensed: 'URL and TOKEN for your contracted HTTPS feed. It must support updates and removals.',
-  manual: 'No provider keys required.',
 }
 function form(e: FormEvent<HTMLFormElement>) {
   e.preventDefault()
@@ -157,22 +159,117 @@ function ProjectForm({
     </form>
   )
 }
+function GnomeNotice({ tag }: { tag?: string }) {
+  return (
+    <>
+      <p>
+        Each sync reads a rolling sample of up to 30 public support topics from{' '}
+        <WebLink url={'https://discourse.gnome.org/' + (tag ? 'tag/' + tag : '')}>GNOME Discourse</WebLink>{' '}
+        via RSS. Country is unknown. Topics that leave the feed are removed on the next successful sync.
+      </p>
+      <p>
+        Excerpts stay in the app and are edited for privacy and brevity. Each linked topic credits its author.{' '}
+        <WebLink url="https://discourse.gnome.org/tos">Terms of service</WebLink> ·{' '}
+        <WebLink url="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</WebLink>
+      </p>
+    </>
+  )
+}
+function FeedPolicy({ source: s, gnomeName }: { source?: Source; gnomeName?: string }) {
+  return (
+    <>
+      <label className="field">
+        Source name
+        <input
+          name="name"
+          defaultValue={s?.name || (gnomeName ? gnomeName + ' support topics' : '')}
+          maxLength={70}
+          required
+          placeholder="Studio reviews"
+        />
+      </label>
+      <label className="field">
+        Agreement or permission reference
+        <input
+          required
+          name="policy"
+          readOnly={!!gnomeName}
+          defaultValue={gnomeName ? gnomePolicy : s?.policy}
+          minLength={3}
+          maxLength={250}
+          placeholder="Internal reference only, no credentials"
+        />
+      </label>
+      <div className="form-grid">
+        <label className="field">
+          Retention in days{gnomeName && ' (max 180)'}
+          <input
+            type="number"
+            min={1}
+            max={gnomeName ? 180 : 365}
+            required
+            name="retentionDays"
+            defaultValue={s?.retentionDays || (gnomeName ? 180 : 30)}
+          />
+        </label>
+        <label className="field">
+          Authorized through
+          <input
+            type="date"
+            name="expires"
+            min={iso()}
+            required
+            defaultValue={s?.expires || iso(gnomeName ? 180 : 90)}
+          />
+        </label>
+      </div>
+      <label className="ctrl-check">
+        <input name="authorized" required type="checkbox" />
+        {gnomeName
+          ? 'I confirm permission to collect ' +
+            gnomeName +
+            ' topics under these terms, store excerpts for the selected period and use them for local AI analysis and internal reporting.'
+          : 'I confirm rights for this product, market, storage period, local AI analysis and internal reporting, including excerpts.'}
+      </label>
+      {!gnomeName && (
+        <label className="ctrl-check">
+          <input name="exportAllowed" type="checkbox" defaultChecked={s?.exportAllowed} />
+          The agreement also permits downloading reports with source excerpts.
+        </label>
+      )}
+      {s && (
+        <p className="footnote muted">
+          Saving returns the brief to draft for review. Shorter retention can permanently remove records and
+          invalidate decisions. Extending a policy only affects new imports.
+        </p>
+      )}
+      <button className="btn primary">{s ? 'Save policy' : 'Add source'}</button>
+    </>
+  )
+}
 function FeedForm({
   w,
   source: s,
   busy,
   save,
+  editWatchlist,
 }: {
   w: ControlProps['data']['workspace']
   source?: Source
   busy: boolean
   save: (p: Record<string, unknown>) => void
+  editWatchlist: () => void
 }) {
   const [provider, setProvider] = useState<Provider>(s?.provider || 'apple')
   const [prefix, setPrefix] = useState('')
-  const [selected, setSelected] = useState(w.product.name)
+  const [selected, setSelected] = useState(s?.product || w.product.name)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
+  const products = [w.product.name, ...w.product.competitors.map((r) => r.name)]
+  const supported = products.filter((name) => gnomeProduct(name))
+  const choices =
+    provider === 'gnome' ? supported : ['reddit', 'licensed'].includes(provider) ? products : [w.product.name]
+  const gnome = provider === 'gnome' ? gnomeProduct(selected) : undefined
   const examplePrefix = ('APP_' + provider).toUpperCase()
   const setup = [
     'Please configure ' + providers[provider] + ' for ' + selected + ' in ' + w.product.name + '.',
@@ -197,6 +294,7 @@ function FeedForm({
     <form
       onSubmit={(e) => {
         const f = form(e)
+        if (provider === 'gnome' && !gnome) return
         save({
           ...f,
           id: s?.id,
@@ -209,49 +307,66 @@ function FeedForm({
     >
       <fieldset disabled={busy} className="stack">
         {!s && (
+          <div className="form-grid">
+            <label className="field">
+              Provider
+              <select
+                value={provider}
+                name="provider"
+                onChange={(e) => {
+                  const next = e.target.value as Provider
+                  setProvider(next)
+                  setSelected(next === 'gnome' ? supported[0] || '' : w.product.name)
+                  setCopied(false)
+                  setFailed(false)
+                }}
+              >
+                {(['apple', 'play', 'licensed', 'reddit', 'gnome'] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {providers[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Product
+              <select
+                key={provider}
+                name="product"
+                value={selected}
+                disabled={!choices.length}
+                onChange={(e) => {
+                  setSelected(e.target.value)
+                  setCopied(false)
+                }}
+              >
+                {!choices.length && <option value="">None on watchlist</option>}
+                {choices.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {provider === 'gnome' && (
+          <div className="ctrl-hint">
+            {gnome ? (
+              <>
+                <input type="hidden" name="configKey" value={gnome.key} />
+                <GnomeNotice tag={gnome.tag} />
+              </>
+            ) : (
+              <>
+                <p>Add GIMP or Shotwell as a competitor on your watchlist, then return to Add source.</p>
+                <button className="text-action" type="button" onClick={editWatchlist}>
+                  <Pencil size={14} /> Edit watchlist
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {!s && provider !== 'gnome' && (
           <>
-            <div className="form-grid">
-              <label className="field">
-                Provider
-                <select
-                  value={provider}
-                  name="provider"
-                  onChange={(e) => {
-                    setProvider(e.target.value as Provider)
-                    setSelected(w.product.name)
-                    setCopied(false)
-                    setFailed(false)
-                  }}
-                >
-                  {(['apple', 'play', 'licensed', 'reddit'] as const).map((k) => (
-                    <option key={k} value={k}>
-                      {providers[k]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Product
-                <select
-                  key={provider}
-                  name="product"
-                  value={selected}
-                  onChange={(e) => {
-                    setSelected(e.target.value)
-                    setCopied(false)
-                  }}
-                >
-                  {[
-                    w.product.name,
-                    ...(['reddit', 'licensed'].includes(provider)
-                      ? w.product.competitors.map((r) => r.name)
-                      : []),
-                  ].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
             <div className="ctrl-hint">
               {['apple', 'play'].includes(provider)
                 ? 'Publisher access covers only your own app.'
@@ -306,53 +421,9 @@ function FeedForm({
             )}
           </>
         )}
-        <label className="field">
-          Source name
-          <input name="name" defaultValue={s?.name} maxLength={70} required placeholder="Studio reviews" />
-        </label>
-        <label className="field">
-          Agreement or permission reference
-          <input
-            required
-            name="policy"
-            defaultValue={s?.policy}
-            minLength={3}
-            maxLength={250}
-            placeholder="Internal reference only, no credentials"
-          />
-        </label>
-        <div className="form-grid">
-          <label className="field">
-            Retention in days
-            <input
-              type="number"
-              min={1}
-              max={365}
-              required
-              name="retentionDays"
-              defaultValue={s?.retentionDays || 30}
-            />
-          </label>
-          <label className="field">
-            Authorized through
-            <input type="date" name="expires" min={iso()} required defaultValue={s?.expires || iso(90)} />
-          </label>
-        </div>
-        <label className="ctrl-check">
-          <input name="authorized" required type="checkbox" />I confirm rights for this product, market,
-          storage period, local AI analysis and internal reporting, including excerpts.
-        </label>
-        <label className="ctrl-check">
-          <input name="exportAllowed" type="checkbox" defaultChecked={s?.exportAllowed} />
-          The agreement also permits downloading reports with source excerpts.
-        </label>
-        {s && (
-          <p className="footnote muted">
-            Saving returns the brief to draft for review. Shorter retention can permanently remove records and
-            invalidate decisions. Extending a policy only affects new imports.
-          </p>
+        {(provider !== 'gnome' || gnome) && (
+          <FeedPolicy key={gnome?.key} source={s} gnomeName={gnome && selected} />
         )}
-        <button className="btn primary">{s ? 'Save policy' : 'Add source'}</button>
       </fieldset>
     </form>
   )
@@ -500,7 +571,8 @@ export function Control({
                 {w.sources.some((s) => s.enabled && s.provider !== 'manual')
                   ? 'Enabled feeds collect only for the products listed below.'
                   : 'No automatic feeds are active. Adding a product to the watchlist starts no collection.'}{' '}
-                An administrator sets up feeds. Analysts and owners can add approved notes or CSV files.
+                Owners can connect GNOME Discourse for GIMP and Shotwell directly. Other feeds need
+                administrator setup. Analysts and owners can add approved notes or CSV files.
                 {data.user.role !== 'reviewer' &&
                   w.sources.some((s) => s.enabled && s.provider === 'manual') && (
                     <button className="text-action" type="button" onClick={importNotes}>
@@ -524,7 +596,7 @@ export function Control({
                   <p>
                     {s.policy} · Through {formatDate(s.expires)}
                   </p>
-                  {s.configKey && (
+                  {s.configKey && s.provider !== 'gnome' && (
                     <code>
                       {s.configKey} · {s.provider} · {w.id}
                     </code>
@@ -584,6 +656,13 @@ export function Control({
                   ? 'Last scheduled change ' + formatDate(w.lastScheduled, true, true)
                   : 'No scheduled changes recorded.'}
               </p>
+            </div>
+            <div className="ctrl-row">
+              <Rss size={18} />
+              <div className="ctrl-main">
+                <b>GIMP and Shotwell</b>
+                <GnomeNotice />
+              </div>
             </div>
             <div className="ctrl-row">
               <ShieldCheck size={19} />
@@ -731,6 +810,7 @@ export function Control({
               w={w}
               busy={busy}
               source={view.type === 'policy' ? view.source : undefined}
+              editWatchlist={() => show({ type: 'project' })}
               save={(v) => perform(view.type === 'policy' ? 'policy' : 'source', v)}
             />
           )}
