@@ -2,6 +2,28 @@
 
 19 December 2026 · Local macOS, Node 22.23.4, production Next.js build, embedded PGlite, real MiniLM CPU inference and Chromium.
 
+## Live public-source release
+
+On 19 December 2026, release `aab9d6b354097266f05bf380e223335a576a01a7` was verified on the production Vercel deployment. GitHub's `verify` check passed and the remote main branch matched that release.
+
+An owner created a separate private workspace and connected the fixed GIMP and Shotwell GNOME Discourse feeds. The first production syncs saved 30 GIMP topics and 11 Shotwell topics. Repeating both syncs returned 30 and 11 duplicates with no additions, updates, deletions or parsing errors. A fresh authenticated read returned all 41 distinct topic links. Existing workspaces kept their record counts. A further GIMP sync through the hosted UI also added no duplicates.
+
+The hosted desktop and 390-pixel mobile checks covered source status, import history, product filtering, a filter-preserving reload, evidence details, original-topic links, attribution, license links and the brief. The source-detail dialog fitted the viewport. The brief displayed its download restriction before approval and withheld a US recommendation because all 41 records had unknown country. It flagged 27 records for human review. These counts establish collection and conservative handling, not classification accuracy or customer demand.
+
+| Release check | Result |
+| --- | --- |
+| Unit and integration suite | 74 passed |
+| Full Chromium browser suite | 62 passed |
+| GNOME setup and user-journey checks | Five passed in Firefox and five in WebKit |
+| Independent connector review | 16 focused collection tests passed; no blocking functional findings |
+| Independent scheduler review | Five focused scheduler and Inngest tests passed; no material scheduling findings |
+| Type checking, production build, model packaging and session checks | Passed |
+| Production storage and replay | 41 topics persisted; repeated imports added none |
+
+Inngest requests reached the deployed `/api/inngest` route at 11:45:07 and 12:00:34 UTC with HTTP 206 and no invocation error. This verifies delivery to the deployment. It does not prove a completed daily refresh of the newly connected feeds. Manual sync records the attempt time, so the next routine collection is approximately 24 hours later; `lastScheduled` had not yet advanced for this workspace.
+
+Provider edits, removals, malformed-feed preservation and repeated manual classifications were exercised with synthetic responses. Pause, resume and source removal were also exercised in an isolated local workspace. No real forum post was edited or removed for testing. Publisher app-store APIs, Reddit and licensed review feeds still require their own authorized live integration checks. Physical devices, production backup restore, upstream quotas and decision quality remain outside this verification. The [source guide](sources.md) describes the rolling 30-topic limit, retention, attribution and in-app use.
+
 ## Reproduce
 
 ```sh
@@ -15,7 +37,7 @@ Use a separate checkout or stop the running app before replacing its production 
 
 ### Browser coverage
 
-The browser suite has 52 workflows. Run each engine against its own empty database. The default verification command runs Chromium. To repeat the checks on all engines after building, run the following commands.
+The browser suite has 62 workflows. Run each engine against its own empty database. The default verification command runs Chromium. To repeat the checks on all engines after building, run the following commands.
 
 ```sh
 npx playwright install chromium firefox webkit
@@ -32,7 +54,7 @@ For parallel invocations, give each process a different `HELION_E2E_PORT` and `-
 - Workspace tests cover comparisons, releases, sources, access keys, revocation, practice and recorded observations. Tests simulate provider and diagnostic failures. The member fixture exposes the hosted owner controls locally while the test server verifies issued keys.
 - Automated accessibility checks use axe on each main view, the finding dialog and the evidence editor at 375 and 1440 pixels. A clean automated scan does not establish full WCAG conformance. Touch and mobile layouts run under emulation.
 
-## Observed results
+## Earlier baseline results
 
 | Check                           | Result                                                                                                                                                                                                                                                                            |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +78,7 @@ An isolated synthetic analysis exercised the hosted Supabase connection with the
 
 ## Outside this verification
 
-- Real network ingestion needs signed access and valid publisher or supplier credentials. Provider transports were mocked. No real review, interview or customer event was used for testing.
-- Local tests do not exercise external Postgres, actual cron delivery, provider quotas, backup restore or production credential rotation. Hosted provider tests are separate from this local suite.
+- Live public GNOME collection is verified above. Publisher and supplier connectors still use mocked transports in the local suite; their real accounts and permissions need separate verification.
+- Local tests do not establish production daily-scan completion, provider quotas, backup restore or production credential rotation. Hosted checks are described separately above.
 - Human agreement, decision quality, field performance, commercial pricing, participant recruitment, paid pilots and downstream product effects remain open. The [launch plan](build-plan.md) describes the next checks.
 - The internal app uses in-process inference and deterministic TypeScript counts backed by encrypted workspace records. External notifications, arbitrary website crawling, cross-service identity matching, billing and public distribution are outside this release.

@@ -512,7 +512,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                   </span>
                   <span>
                     {rows.length}
-                    <span className="f-unit"> records</span>
+                    <span className="f-unit"> {rows.length === 1 ? 'record' : 'records'}</span>
                   </span>
                 </span>
                 <span className="certainty">
