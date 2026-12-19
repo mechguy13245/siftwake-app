@@ -22,6 +22,7 @@ import {
   Plus,
   RefreshCw,
   Settings2,
+  Tags,
   X,
 } from 'lucide-react'
 import type { Snapshot, Act, Evidence, Finding, ControlProps } from '../lib/types'
@@ -29,6 +30,7 @@ import { exportBlockers, questionGap } from '../lib/brief'
 import { CountryField } from '../components/CountryField'
 import { Control } from '../components/Control'
 import { Portfolio } from '../components/Portfolio'
+import { Pricing } from '../components/Pricing'
 import {
   EvidenceSaveNotice,
   EvidenceDetails,
@@ -49,6 +51,7 @@ const nav = {
   watchlist: { key: 'Watchlist', icon: Focus },
   sources: { key: 'Sources', icon: Database },
   settings: { key: 'Settings', icon: Settings2 },
+  pricing: { key: 'Pricing', icon: Tags },
 }
 type Tab = keyof typeof nav
 const order = Object.keys(nav) as Tab[]
@@ -380,6 +383,9 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
         <a className="sample-link" href="https://siftwake.vercel.app/#brief">
           Explore the sample brief <ArrowUpRight size={15} />
         </a>
+        <a className="sample-link" href="/pricing">
+          View pricing <ArrowRight size={15} />
+        </a>
         <p className="footnote muted">
           Starting your own studio?{' '}
           <a className="inline-link" href="https://github.com/mechguy13245/siftwake-app#readme">
@@ -533,6 +539,7 @@ function Studio({
     watchlist: 'Define the product decision and the alternatives you’re comparing.',
     sources: 'Manage authorized data, coverage and collection history.',
     settings: 'Manage access to this research workspace.',
+    pricing: 'Monthly plans for founders, product teams and app studios.',
   }[tab]
   function navItem(key: Tab) {
     const item = nav[key],
@@ -788,6 +795,7 @@ function Studio({
           {tab === 'decisions' && (
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('brief')} />
           )}
+          {tab === 'pricing' && <Pricing />}
           {(tab === 'watchlist' || tab === 'sources' || tab === 'settings') && (
             <Control
               key={tab}

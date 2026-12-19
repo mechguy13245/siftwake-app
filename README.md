@@ -6,6 +6,10 @@
 
 A private research workspace for app studios. Start with a product decision, compare firsthand evidence with competitor feedback, and follow the decision through a shipped experiment and its outcome.
 
+## Planned subscriptions
+
+Starter **$99/month**, Business **$499/month** and Enterprise **$999/month**, in USD. The public `/pricing` page and the studio's Pricing view share one catalogue in `components/Pricing.tsx`; keep the separate landing page's `#pricing` section aligned. Checkout is unavailable and hosted access remains invite only. These displayed plans do not grant access or change workspace limits. Plan-specific allowances will be published before checkout opens.
+
 ## Run locally
 
 Use Node 22.x (22.16 or later on that line) and npm on macOS or Linux. From this directory run the following on a new checkout.

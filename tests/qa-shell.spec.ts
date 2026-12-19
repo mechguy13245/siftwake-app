@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name, exact: true })
 const modal = (p: Page) => p.getByRole('dialog').last()
-const tabs = ['Decision brief', 'Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings']
+const tabs = ['Decision brief', 'Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings', 'Pricing']
 const start = async (page: Page, path = '/') => {
   await page.goto(path)
   await expect(page.locator('h1')).toBeVisible({ timeout: 25000 })
@@ -133,7 +133,7 @@ test('workspace validation, toast dismissal and concurrent editors preserve an u
   await expect(second.locator('.record')).toContainText(drafts[0])
 })
 
-test('responsive navigation survives resizing and all six views fit at the layout boundaries', async ({
+test('responsive navigation survives resizing and every view fits at the layout boundaries', async ({
   page,
 }) => {
   test.setTimeout(90000)

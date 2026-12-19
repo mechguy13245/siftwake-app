@@ -25,7 +25,7 @@ for (const width of [375, 1440]) {
     await page.getByRole('button', { name: 'Review finding' }).click()
     await scan('Finding')
     await page.keyboard.press('Escape')
-    for (const name of ['Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings']) {
+    for (const name of ['Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings', 'Pricing']) {
       if (width < 970) await page.getByRole('button', { name: 'Open navigation' }).click()
       await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name }).click()
       await expect(page.locator('h1')).toHaveText(name)
