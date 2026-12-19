@@ -32,12 +32,12 @@ for (const width of [375, 1440]) {
     await page.getByRole('button', { name: 'Review finding' }).click()
     await scan('Finding')
     await page.keyboard.press('Escape')
-    for (const name of ['Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings', 'Pricing']) {
+    for (const name of ['Competitors', 'Customer evidence', 'Decisions', 'Sources', 'Settings', 'Pricing']) {
       if (width < 970) await page.getByRole('button', { name: 'Open navigation' }).click()
       await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name }).click()
       await expect(page.locator('h1')).toHaveText(name)
       await scan(name)
-      if (name === 'Evidence') {
+      if (name === 'Customer evidence') {
         await page.getByRole('button', { name: 'Add evidence' }).first().click()
         await scan('Add evidence')
         await page.keyboard.press('Escape')

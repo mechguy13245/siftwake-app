@@ -64,19 +64,23 @@ test('private project, watchlist, note, edit, CSV replay, restricted feed and re
   await page.locator('.workspace-switch').click()
   await page.getByRole('dialog').getByText('New workspace').click()
   const modal = page.getByRole('dialog')
+  await button(modal, 'Set up manually').click()
   await modal.locator('[name=name]').fill('Storypress')
   await modal.locator('[name=country]').fill('US')
   await modal.locator('[name=question]').fill('Can users finish a draft?')
   await button(page, 'Create workspace').click()
   await expect(page.getByText('See who’s building in your space')).toBeVisible()
-  await route(page, 'Watchlist')
-  await button(page, 'Edit watchlist').click()
+  await route(page, 'Competitors')
+  await button(page, 'Edit research focus').click()
   await button(page, 'Add competitor').click()
   await modal.getByPlaceholder('Product name').fill('Storyboard')
   await modal.getByPlaceholder('Task to compare').fill('Create a video')
-  await button(page, 'Save watchlist').click()
-  await expect(page.getByText('Storyboard', { exact: true })).toBeVisible()
-  await route(page, 'Evidence')
+  await button(page, 'Save research focus').click()
+  // Desktop shows the watchlist as a table; its phone card copy stays in the DOM, hidden.
+  const storyboard = page.getByText('Storyboard', { exact: true }).filter({ visible: true })
+  await expect(storyboard).toHaveCount(1)
+  await expect(page.locator('tr').filter({ has: storyboard })).toContainText('Create a video')
+  await route(page, 'Customer evidence')
   await button(page, 'Add evidence').first().click()
   await modal.locator('[name=text]').fill('I cannot export a video. Contact me at hidden@example.org.')
   await modal.getByRole('checkbox').check()
@@ -99,7 +103,7 @@ test('private project, watchlist, note, edit, CSV replay, restricted feed and re
     await modal.getByRole('checkbox').check()
     await modal.locator('button[type=submit]').click()
     await expect(modal).toContainText(count + ' accepted')
-    await expect(modal).toContainText('watchlist')
+    await expect(modal).toContainText('Row 3 needs your product or a competitor in your research focus.')
     await button(page, 'Done').click()
   }
   await page.reload()
@@ -125,7 +129,14 @@ test('private project, watchlist, note, edit, CSV replay, restricted feed and re
 test('mobile navigation, chart widths and Gateleaf switch', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await first(page)
-  for (const tab of ['Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings', 'Decision brief']) {
+  for (const tab of [
+    'Customer evidence',
+    'Decisions',
+    'Competitors',
+    'Sources',
+    'Settings',
+    'Decision brief',
+  ]) {
     await isFit(page)
     await button(page, 'Open navigation').click()
     await route(page, tab)
@@ -148,14 +159,13 @@ test('private simulation saves nothing and local sign-out works', async ({ page 
   await button(page.getByRole('dialog'), 'VidLash').click()
   await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await route(page, 'Settings')
-  await page.getByText('Advanced workspace tools', { exact: true }).click()
   await button(page, 'Open task').click()
   await button(page, 'Start practice').click()
   await page.locator('[name=credits]').selectOption('2')
   await button(page, 'Simulate correction').click()
   await expect(page.getByText(/Correct response/)).toBeVisible()
   await page.keyboard.press('Escape')
-  await route(page, 'Evidence')
+  await route(page, 'Customer evidence')
   await expect(page.getByText('No customer feedback yet')).toBeVisible()
   await button(page, 'Sign out').click()
   await page.getByRole('dialog').getByText('Sign out', { exact: true }).click()
@@ -163,11 +173,15 @@ test('private simulation saves nothing and local sign-out works', async ({ page 
   await expect(page.locator('h1')).toHaveText('Overview')
 })
 
-test('watchlist compares supporting records by product, including a friction-only view', async ({ page }) => {
+test('competitors compare supporting records by product, including a friction-only view', async ({
+  page,
+}) => {
   await first(page)
-  await route(page, 'Watchlist')
+  await route(page, 'Competitors')
+  await expect(page.locator('h1')).toHaveText('Competitors')
   await button(page, 'Friction only').click()
-  const table = page.getByRole('table')
+  // The watchlist table sits above; the counts are in the customer-feedback comparison.
+  const table = page.locator('.comparison').getByRole('table')
   await table.getByRole('button').first().click()
   await expect(page.getByRole('dialog').locator('blockquote').first()).toBeVisible()
   await page.keyboard.press('Escape')
@@ -194,7 +208,7 @@ test('release review separates before and after windows and withholds incomplete
   page,
 }) => {
   await first(page)
-  await route(page, 'Watchlist')
+  await route(page, 'Competitors')
   await page.getByRole('button', { name: /Fictional release for practice/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Before', { exact: true })).toBeVisible()

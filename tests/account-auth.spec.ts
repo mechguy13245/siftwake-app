@@ -85,8 +85,10 @@ test('hosted sign-in shows Google and email, retains invited access, and retries
     '/forgot-password',
   )
   await button(page, 'Sign in with email').click()
-  await expect(page.locator('h1')).toHaveText('Watchlist')
-  await expect(page.getByRole('heading', { name: 'Set up your research' })).toBeVisible()
+  // A new account starts with website research; customer research setup stays one click away.
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.getByRole('heading', { name: 'See who’s building in your space' })).toBeVisible()
+  await expect(button(page, 'Set up customer research')).toBeVisible()
 })
 
 test('Gmail signup validates the password and displays a generic confirmation without storing credentials', async ({
@@ -230,28 +232,34 @@ test('a new account opens setup before evidence and becomes usable after saving 
     return route.fulfill({ json: { data } })
   })
   await page.goto('/#evidence')
-  await expect(page.locator('h1')).toHaveText('Watchlist')
-  await expect(page.getByRole('heading', { name: 'Set up your research' })).toBeVisible()
+  // Customer evidence shows the setup form in place; it never redirects elsewhere.
+  const setup = page.getByRole('heading', { name: 'Set up customer research', exact: true })
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
+  await expect(page).toHaveURL(/#evidence\?workspace=account-ui-test$/)
+  await expect(setup).toBeVisible()
   await expect(page.getByLabel('Market code')).toHaveValue('')
   await expect(page.getByLabel('Research question')).toHaveValue('')
-  await page.locator('button.nav-item').filter({ hasText: 'Evidence' }).click()
-  await expect(page.locator('h1')).toHaveText('Watchlist')
+  await page.locator('button.nav-item').filter({ hasText: 'Customer evidence' }).click()
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
+  await expect(setup).toBeVisible()
   await expect(button(page, 'Add evidence')).toHaveCount(0)
-  await button(page, 'Save watchlist').click()
+  await button(page, 'Start customer research').click()
   expect(changes).toHaveLength(0)
   await page.getByLabel('Product name').fill('Research app')
   await page.getByLabel('Market code').fill('US')
   await page.getByLabel('Research question').fill('What makes onboarding difficult?')
-  await button(page, 'Save watchlist').click()
-  await expect(page.getByRole('heading', { name: 'Research focus' })).toBeVisible()
+  await button(page, 'Start customer research').click()
+  await expect(setup).toHaveCount(0)
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
+  await expect(page.getByText('No customer feedback yet')).toBeVisible()
   expect(changes).toHaveLength(1)
   expect(changes[0]).toMatchObject({
     action: 'product',
-    product: { country: 'US', question: 'What makes onboarding difficult?' },
+    product: { name: 'Research app', country: 'US', question: 'What makes onboarding difficult?' },
   })
-  await page.locator('button.nav-item').filter({ hasText: 'Evidence' }).click()
-  await expect(page.locator('h1')).toHaveText('Evidence')
   await expect(button(page, 'Add evidence')).toBeVisible()
+  await page.locator('button.nav-item').filter({ hasText: 'Competitors' }).click()
+  await expect(page.getByRole('heading', { name: 'Research focus' })).toBeVisible()
 })
 
 test('account forms fit small screens and expose accessible labels and controls', async ({ page }) => {

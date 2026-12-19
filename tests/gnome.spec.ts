@@ -36,14 +36,17 @@ async function openSources(page: Page, name: string, rivals: string[]) {
   return changes
 }
 
-test('GNOME guides owners to the watchlist when neither supported product is tracked', async ({ page }) => {
+test('GNOME guides owners to the research focus when neither supported product is tracked', async ({
+  page,
+}) => {
   await openSources(page, 'Photo Editor', ['GIMP plugin'])
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Provider').selectOption('gnome')
   await expect(dialog.getByLabel('Product')).toBeDisabled()
   await expect(dialog).toContainText('Add GIMP or Shotwell')
   await expect(dialog.getByRole('button', { name: 'Add source' })).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Edit watchlist' }).click()
+  await dialog.getByRole('button', { name: 'Edit research focus' }).click()
+  await expect(dialog).toHaveAccessibleName('Edit research focus')
   await expect(dialog.getByRole('button', { name: 'Add competitor' })).toBeVisible()
 })
 

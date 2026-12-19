@@ -1,0 +1,118 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { checkedAt, overflow, recordWrites, serve, websiteAccount } from './website-fixtures'
+
+const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
+const longName = 'Continuous Verification Telemetry Platform'
+
+/** The website fixture with long names, addresses and claims that must wrap instead of widening the page. */
+function longAccount() {
+  const state = websiteAccount()
+  const discovery = state.workspace.discovery!
+  discovery.profile.category = 'Sensor data infrastructure for hardware validation laboratories'
+  discovery.competitors.push({
+    name: longName,
+    url: 'https://continuous-verification-telemetry-platform-for-validation-labs.example/',
+    reason:
+      'Continuous-verification-telemetry-platform-for-validation-labs describes rig telemetry, baseline drift alerts and run comparison for validation teams.',
+    relationship: 'direct',
+    citations: [
+      {
+        url: 'https://continuous-verification-telemetry-platform-for-validation-labs.example/docs/rig-telemetry-ingestion-and-baselines',
+        title: 'Rig telemetry ingestion and baseline documentation for validation laboratories',
+      },
+    ],
+    checkedAt,
+  })
+  discovery.observations.push({
+    id: 'observation-long',
+    product: longName,
+    kind: 'pricing',
+    title: 'Enterprise-validation-laboratory-pricing-requires-an-annual-commitment-and-onboarding',
+    detail:
+      'The pricing page lists an annual commitment with a mandatory onboarding package for every laboratory.',
+    url: 'https://continuous-verification-telemetry-platform-for-validation-labs.example/pricing',
+    observedAt: checkedAt,
+  })
+  discovery.changes.push({
+    id: 'change-long',
+    product: longName,
+    title: 'Baseline drift alerts now cover every connected rig',
+    before: 'Drift-alerts-covered-only-the-primary-rig-in-each-laboratory-configuration.',
+    after: 'Drift-alerts-cover-every-connected-rig-across-all-laboratory-configurations.',
+    url: 'https://continuous-verification-telemetry-platform-for-validation-labs.example/changelog',
+    detectedAt: checkedAt,
+  })
+  return state
+}
+
+async function go(page: Page, label: string) {
+  await button(page, 'Open navigation').click()
+  const sheet = page.getByRole('dialog', { name: 'Navigation', exact: true })
+  expect(await overflow(page), 'navigation sheet').toBeLessThanOrEqual(1)
+  await sheet.locator('button.nav-item').filter({ hasText: label }).click()
+  await expect(page.locator('h1')).toHaveText(label)
+}
+
+for (const width of [320, 390]) {
+  test(`website research pages and dialogs fit ${width}px without horizontal scrolling`, async ({ page }) => {
+    test.setTimeout(60000)
+    await page.setViewportSize({ width, height: 740 })
+    const writes = recordWrites(page)
+    await serve(page, longAccount())
+    const fits = async (where: string) => expect(await overflow(page), where).toBeLessThanOrEqual(1)
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('Overview')
+    await fits('Overview summary')
+    const views = page.getByRole('group', { name: 'Landscape views' })
+    for (const view of ['Updates', 'Product insights', 'Coverage', 'Summary']) {
+      await button(views, view).click()
+      await fits('Overview ' + view)
+    }
+    await button(page, 'About this product').click()
+    await fits('About this product')
+    await button(page, 'Research settings').click()
+    await fits('Research settings')
+
+    await go(page, 'Competitors')
+    await fits('Competitors')
+    await page.getByRole('button', { name: longName, exact: true }).filter({ visible: true }).click()
+    await expect(page.getByRole('dialog', { name: longName })).toBeVisible()
+    await fits('Competitor profile')
+    await page.keyboard.press('Escape')
+
+    await go(page, 'Customer evidence')
+    await fits('Customer research setup')
+    const setup = page.getByRole('region', { name: 'Set up customer research', exact: true })
+    await setup.getByText('More options', { exact: true }).click()
+    await button(setup, 'Add competitor').click()
+    await fits('Customer research setup with more options')
+
+    await go(page, 'Sources')
+    await page.getByText('1 search link', { exact: true }).first().click()
+    await fits('Sources')
+
+    await go(page, 'Settings')
+    await page.getByText('AI evaluations', { exact: true }).click()
+    await fits('Settings')
+
+    await page.locator('.mobile-switch').click()
+    await button(page.getByRole('dialog'), 'New workspace').click()
+    const create = page.getByRole('dialog', { name: 'New workspace', exact: true })
+    await create
+      .getByLabel('Website', { exact: true })
+      .fill('continuous-verification-telemetry-platform.example')
+    await button(create, 'Add customer research details (optional)').click()
+    await fits('New workspace, website')
+    await button(create, 'Set up manually').click()
+    await create.getByLabel('Product name').fill('Continuous verification telemetry')
+    await fits('New workspace, manual')
+    for (const action of ['Cancel', 'Create workspace']) {
+      const box = (await button(create, action).boundingBox())!
+      expect(box.x, action).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, action).toBeLessThanOrEqual(width)
+    }
+    await button(create, 'Cancel').click()
+    await expect(create).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+}

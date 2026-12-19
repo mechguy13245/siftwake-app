@@ -5,10 +5,10 @@ const button = (scope: Page | Locator, name: string) => scope.getByRole('button'
 const modal = (p: Page) => p.getByRole('dialog').last()
 const tabs = [
   'Overview',
+  'Competitors',
   'Decision brief',
-  'Evidence',
+  'Customer evidence',
   'Decisions',
-  'Watchlist',
   'Sources',
   'Settings',
   'Pricing',
@@ -44,10 +44,10 @@ test('skip link, browser back and forward, deep link reload and stale preference
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('main')).toBeFocused()
-  await navigate(page, 'Evidence')
+  await navigate(page, 'Customer evidence')
   await navigate(page, 'Settings')
   await page.goBack()
-  await expect(page.locator('h1')).toHaveText('Evidence')
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
   await page.goForward()
   await expect(page.locator('h1')).toHaveText('Settings')
   await page.evaluate(() => localStorage.setItem('helion.activeWorkspace', 'missing-workspace'))
@@ -99,7 +99,7 @@ test('retry after a temporary load failure, cancel sign-out and end both tabs to
   await expect(page.locator('main').getByRole('alert')).toContainText('valid access key')
   await button(page, 'Open local studio').click()
   await expect(page.locator('h1')).toHaveText('Overview')
-  await expect(second.locator('h1')).toHaveText('Evidence')
+  await expect(second.locator('h1')).toHaveText('Customer evidence')
 })
 
 test('workspace validation, toast dismissal and concurrent editors preserve an unsaved draft', async ({
@@ -111,6 +111,7 @@ test('workspace validation, toast dismissal and concurrent editors preserve an u
   const d = modal(page)
   await button(d, 'Cancel').click()
   await button(page, 'New workspace').click()
+  await button(d, 'Set up manually').click()
   const name = 'QA ' + randomUUID().slice(0, 8)
   await d.getByLabel('Product name').fill(name)
   await d.getByLabel('Country code').fill('!')
@@ -122,7 +123,7 @@ test('workspace validation, toast dismissal and concurrent editors preserve an u
   await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await button(page, 'Dismiss message').click()
   await expect(page.locator('.toast')).toHaveCount(0)
-  await navigate(page, 'Evidence')
+  await navigate(page, 'Customer evidence')
   const second = await context.newPage()
   await start(second, '/#evidence')
   const drafts = ['The captions are difficult to find.', 'The export failed before the last frame.']
@@ -183,6 +184,7 @@ test('touch navigation, on-screen input sizing and landscape editor', async ({
     await button(modal(page), 'Close dialog').tap()
     await page.locator('.mobile-switch').tap()
     await button(modal(page), 'New workspace').tap()
+    await button(modal(page), 'Set up manually').tap()
     const field = modal(page).getByLabel('Product name')
     await field.tap()
     await field.fill('Touch demo')
@@ -208,13 +210,14 @@ test('empty workspace shortcuts, current workspace selection and first evidence 
   await page.locator('.workspace-switch').click()
   await button(modal(page), 'VidLash').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await navigate(page, 'Watchlist')
-  await expect(page.locator('h1')).toHaveText('Watchlist')
+  await navigate(page, 'Competitors')
+  await expect(page.locator('h1')).toHaveText('Competitors')
   await navigate(page, 'Decisions')
   await button(page, 'Open brief').click()
   await expect(page.locator('h1')).toHaveText('Decision brief')
   await page.locator('.workspace-switch').click()
   await button(modal(page), 'New workspace').click()
+  await button(modal(page), 'Set up manually').click()
   await modal(page)
     .getByLabel('Product name')
     .fill('QA pending ' + randomUUID().slice(0, 6))
@@ -247,7 +250,7 @@ test('empty workspace shortcuts, current workspace selection and first evidence 
     release()
   }
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await navigate(page, 'Evidence')
+  await navigate(page, 'Customer evidence')
   await expect(page.locator('.record')).toHaveCount(1)
   expect(writes).toBe(1)
 })
@@ -275,7 +278,7 @@ test('missing analysis, empty findings and stale coverage link back to records a
   await expect(page.locator('h1')).toHaveText('Sources')
   await navigate(page, 'Decision brief')
   await button(page, 'View evidence').click()
-  await expect(page.locator('h1')).toHaveText('Evidence')
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
   missing = false
   await start(page, '/#report')
   // A fragment-only navigation keeps the current snapshot; reload the changed fixture.
@@ -327,7 +330,7 @@ test('navigation finishes moving focus before the first control can receive keyb
     })
     observer.observe(node, { childList: true, subtree: true })
   })
-  await navigate(page, 'Evidence')
+  await navigate(page, 'Customer evidence')
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   )

@@ -125,7 +125,7 @@ test('method, ranked sort order, supporting evidence, counterpoints and trend ta
   }
 })
 
-test('every product coverage card filters evidence to that product, watchlist shortcut works', async ({
+test('every product coverage card filters evidence to that product, competitors shortcut works', async ({
   page,
 }) => {
   const cards = page.locator('.coverage-grid button')
@@ -138,8 +138,8 @@ test('every product coverage card filters evidence to that product, watchlist sh
     await expect(page.locator('.record-header b')).toHaveText(Array(count).fill(product))
     await navigate(page, 'Decision brief')
   }
-  await button(page.locator('.coverage'), 'Watchlist').click()
-  await expect(page.locator('h1')).toHaveText('Watchlist')
+  await button(page.locator('.coverage'), 'Competitors').click()
+  await expect(page.locator('h1')).toHaveText('Competitors')
 })
 
 async function logDecision(page: Page, choice: string) {
@@ -331,6 +331,7 @@ test('editing a cited record invalidates a logged decision and approval in its o
   const modal = dialog(page)
   await page.locator('.workspace-switch').click()
   await button(modal, 'New workspace').click()
+  await button(modal, 'Set up manually').click()
   await modal.getByLabel('Product name').fill('Decision QA')
   await modal.getByLabel('Decision question').fill('Can new users export a clip?')
   await button(modal, 'Create workspace').click()
@@ -482,7 +483,7 @@ test('editing a cited app version previews the impact and links back to the perm
   const modal = dialog(page)
   const title = await modal.locator('h2').innerText()
   await page.keyboard.press('Escape')
-  await navigate(page, 'Evidence')
+  await navigate(page, 'Customer evidence')
   await page.getByLabel('Search evidence').fill('afraid I will spend all my credits')
   await page.locator('.record').first().click()
   await button(modal, 'Edit').click()
