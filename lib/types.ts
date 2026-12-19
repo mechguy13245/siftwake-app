@@ -148,6 +148,7 @@ export type Workspace = {
   id: string
   demo: boolean
   setupRequired?: boolean
+  discovery?: import('./discovery/types').Discovery
   product: Product
   revision: number
   sources: Source[]

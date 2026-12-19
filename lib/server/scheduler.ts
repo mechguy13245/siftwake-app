@@ -3,6 +3,7 @@ import { commit, db, get, lease, list, Problem, type State } from './db'
 import type { Source } from '../types'
 import { needsPurge, windowChanged, purge, refresh, synchronize, approvedConfig } from './research'
 import { day, iso, date } from './example'
+import { checkDiscovery, discoveryDue } from './discovery'
 
 // The daily Vercel invocation can land anywhere in the hour. For 15-minute
 // schedulers, avoid repeating telemetry retention work on all four passes.
@@ -39,7 +40,13 @@ function feedDue(w: State, s: Source, now: Date) {
 }
 export function maintenanceDue(w: State) {
   const now = new Date()
-  return needsPurge(w) || windowChanged(w) || draftDue(w, now) || w.sources.some((s) => feedDue(w, s, now))
+  return (
+    needsPurge(w) ||
+    windowChanged(w) ||
+    draftDue(w, now) ||
+    discoveryDue(w, now.getTime()) ||
+    w.sources.some((s) => feedDue(w, s, now))
+  )
 }
 
 // Inngest persists step results. Keep customer content, names, source identifiers,
@@ -68,7 +75,10 @@ export async function checkTarget(token: string) {
   }
 }
 
-export async function checkWorkspace(id: string) {
+export async function checkWorkspace(
+  id: string,
+  dependencies: { checkDiscovery?: (w: State) => Promise<void> } = {},
+) {
   return lease(id, async () => {
     const w = await get(id)
     const due = needsPurge(w)
@@ -77,12 +87,19 @@ export async function checkWorkspace(id: string) {
     const now = new Date(started)
     const draft = draftDue(w, now)
     let changed = due || draft || windowChanged(w)
-    // Four 45-second scans leave room in the five-minute lease for inference.
+    const discovery = discoveryDue(w, now.getTime())
+    if (discovery) {
+      await (dependencies.checkDiscovery ?? checkDiscovery)(w)
+      changed = true
+    }
+    // Four 45-second scans leave room in the five-minute lease for inference;
+    // two scans leave room for the bounded website checks when both are due.
     // Prioritize unchecked feeds, then the oldest attempts. On a daily schedule
     // every feed is due again tomorrow, including those that ran today.
     const feeds = w.sources
       .filter((s) => feedDue(w, s, now))
       .sort((a, b) => (w.scheduledRuns?.[a.id] ?? '').localeCompare(w.scheduledRuns?.[b.id] ?? ''))
+    const scanLimit = discovery ? 2 : 4
     let scans = 0
     for (const s of feeds) {
       w.scheduledRuns ??= {}
@@ -91,7 +108,7 @@ export async function checkWorkspace(id: string) {
         s.enabled = false
         delete s.since
       } else {
-        if (scans >= 4) continue
+        if (scans >= scanLimit) continue
         scans++
         await synchronize(w, s)
       }

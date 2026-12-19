@@ -10,14 +10,17 @@ import {
   Sparkles,
   Plus,
 } from 'lucide-react'
-import type { Evidence, Finding, Snapshot } from '../lib/types'
+import type { Act, Evidence, Finding, Snapshot } from '../lib/types'
 import { currentDecision, decisionNames, decisionSummary, inScope, questionGap } from '../lib/brief'
 import { type Index, chartTones } from './analysisView'
 import { Badge, Empty, Chip, Modal, actions, formatCount, formatDate, toneLabels, iso, kindNames } from './ui'
 import { EvidenceList } from './Evidence'
+import { Discovery } from './Discovery'
 
 type BriefProps = {
   data: Snapshot
+  act: Act
+  busy: boolean
   index: Index
   openFinding: (f: Finding) => void
   view: (e: Evidence) => void
@@ -270,7 +273,18 @@ function Basis({
   )
 }
 
-export function Brief({ data, index, view, add, openInbox, openWatch, openFinding, review }: BriefProps) {
+export function Brief({
+  data,
+  act,
+  busy,
+  index,
+  view,
+  add,
+  openInbox,
+  openWatch,
+  openFinding,
+  review,
+}: BriefProps) {
   const w = data.workspace,
     a = w.analysis,
     top = a?.findings[0]
@@ -294,6 +308,25 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
   const products = [...new Set([w.product.name, ...w.product.competitors.map((c) => c.name)])]
   const contra = top?.counterIds.map((id) => index.rows.get(id)).find(Boolean)
   const largest = Math.max(1, ...list.map((f) => all(f).length))
+  const discovery =
+    !w.demo && (!w.evidence.length || w.discovery) ? (
+      <Discovery data={data} act={act} busy={busy}>
+        {!w.evidence.length && (
+          <>
+            <span>Have your own research?</span>
+            {data.user.role !== 'reviewer' && !w.setupRequired && (
+              <button className="btn" onClick={add}>
+                <Plus size={15} /> Add evidence
+              </button>
+            )}
+            <button className="text-action" onClick={() => openWatch()}>
+              View watchlist <ArrowRight size={15} />
+            </button>
+          </>
+        )}
+      </Discovery>
+    ) : null
+  if (!w.evidence.length && discovery) return discovery
   if (!w.evidence.length)
     return (
       <section className="panel">
@@ -321,20 +354,24 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
     )
   if (!a)
     return (
-      <section className="panel">
-        <Empty
-          icon={<Activity />}
-          title="No current brief"
-          body={w.analysisError || 'Run analysis to group the evidence and prepare a decision.'}
-        >
-          <button className="btn" onClick={() => openInbox()}>
-            View evidence
-          </button>
-        </Empty>
-      </section>
+      <div className="brief-stack">
+        {discovery}
+        <section className="panel">
+          <Empty
+            icon={<Activity />}
+            title="No current brief"
+            body={w.analysisError || 'Run analysis to group the evidence and prepare a decision.'}
+          >
+            <button className="btn" onClick={() => openInbox()}>
+              View evidence
+            </button>
+          </Empty>
+        </section>
+      </div>
     )
   return (
     <div className="brief-stack">
+      {discovery}
       <div className="highlights">
         <article className="lead-insight">
           {gap ? (

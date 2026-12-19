@@ -4,7 +4,7 @@
 
 [Explore the interactive brief](https://siftwake.vercel.app/#brief) · [Landing page repository](https://github.com/mechguy13245/siftwake-landing)
 
-A private research workspace for app studios. Start with a product decision, compare firsthand evidence with competitor feedback, and follow the decision through a shipped experiment and its outcome.
+A private competitor research workspace for app studios. Enter a product website to identify its category, discover relevant competitors through live web search, and monitor their public websites for changes. Optional customer evidence can support a decision and follow it through a shipped experiment and its outcome.
 
 ## Planned subscriptions
 
@@ -20,25 +20,27 @@ npm run build
 npm start
 ```
 
-Open [Siftwake](http://127.0.0.1:3047). On an installed build, just run `npm start`. For development use `npm run dev`. Only run one instance per local database. The first build downloads verified MiniLM files. Inference runs locally on the server. It needs no paid AI key. Owners can inspect trace history in Settings. Optional Mastra export is limited to aggregate diagnostics.
+Open [Siftwake](http://127.0.0.1:3047). On an installed build, just run `npm start`. For development use `npm run dev`. Only run one instance per local database. Set `SIFTWAKE_ANTHROPIC_API_KEY` in an ignored `.env.local` for live website discovery. Daily website comparisons need no model call. The separate evidence-classification workflow runs MiniLM locally on the server; the first build downloads its verified files. Owners can inspect that workflow's trace history in Settings. Optional Mastra export is limited to aggregate diagnostics.
 
 The default is for one trusted user on this computer. Anyone who can use the local server can open it as owner. On a shared computer set a high-entropy `HELION_OWNER_KEY` in an untracked `.env.local` and restart before importing private research. Sign-out alone cannot lock an automatic local owner session. Do not forward the local port.
 
 ## Try the studio
 
-Hosted account users choose **Continue with Google**, using their Gmail or other Google account. New accounts start with an empty private workspace and set their product, country and research question in Watchlist. Existing studio and reviewer access keys remain available under **Use a studio access key**. Account users cannot browse the original studio's research or another account's portfolio. The following fictional examples and initial VidLash workspace apply to the local or original access-key studio.
+Hosted account users choose **Continue with Google**, using their Gmail or other Google account. New accounts start with an empty private workspace and enter their website to research competitors. No country is guessed or required for website research. Set a market in Watchlist before importing optional customer evidence. Existing studio and reviewer access keys remain available under **Use a studio access key**. Account users cannot browse the original studio's research or another account's portfolio. The following fictional examples and initial VidLash workspace apply to the local or original access-key studio.
 
 1. **Inspect the example.** The VidLash sample opens on a first visit. Returning users can resume their last accessible workspace. Inspect the evidence, positive experiences and trend denominators. Every record in a sample workspace is fictional, including comments attributed to named competing products.
 2. **Compare substitutes.** Open Watchlist, select Friction only and click a count. Open the practice release under Product changes to see why incomplete coverage blocks an inference about the change.
 3. **Test a decision.** Choose a test, interview, monitoring plan, hold or dismissal. Launch dates set seven- and thirty-day test reviews. Interviews and monitoring use check-ins. Review the brief again after a decision or result changes. Export includes every finding with selected evidence and requires download permission for every retained source.
-4. **Start real research.** In Studio portfolio, choose **VidLash under Private workspaces**, or create another project from the workspace switcher. Start in Watchlist with the business question and alternatives. In Settings, Open task lets a facilitator practice without writing data. Record a real task only with consent. The VidLash exercise uses simulated credits. The Gateleaf exercise is available by creating a private project named Gateleaf.
+4. **Start real research.** Choose a private workspace or create one from the workspace switcher. Enter your product website and select **Research competitors**. Siftwake reads the public page, runs a bounded live search, cites relevant competitors and saves the first website baseline. Daily checks compare public product and pricing pages, with dated before/after text when they change. **Find competitors again** refreshes the landscape; **Check for changes** rereads the saved pages. Monitoring can be paused.
 5. **Collect evidence.** Add authorized notes or import a UTF-8 CSV in Evidence. Record observed events with counts and keep reported actions separate. New private projects start with a 90-day manual retention policy and exports disabled. Change the agreement in Sources to match the actual rights before use.
-6. **Activate feeds only with permission.** For public community feedback, add GIMP or Shotwell to a private watchlist and select [GNOME Discourse (RSS)](docs/sources.md#public-gnome-discourse-topics) in Sources. No key is needed. The [source setup guide](docs/sources.md) also covers owned Apple and Google Play reviews, approved Reddit posts and contracted HTTPS feeds. A fresh installation starts with no feeds connected. Google Maps collection is disabled. Adding a competitor URL does not start a crawler.
+6. **Check source coverage.** Website claims are not customer reviews or proof of better outcomes. Automated Reddit collection requires a configured approved feed; Meta ad collection and Google Maps collection are not connected. Ad Library and Reddit search links are navigation aids, not imported evidence. The [source setup guide](docs/sources.md) covers owned Apple and Google Play reviews, approved Reddit posts, contracted HTTPS feeds and public GNOME Discourse topics. Adding a URL in the manual Watchlist alone does not start monitoring; run website research first.
 7. **Review as a studio.** The owner sees separate private and fictional portfolio groups. Settings issues analyst and reviewer keys scoped to one workspace. Keys expire in 30 days and sessions in 12 hours. Revoking a key blocks its existing sessions on the next request. There is no automated external delivery.
 
 ## Schedule, storage and limits
 
-While the local server is running it checks for work after startup and every 15 minutes. Eligible feeds run about daily, with a six-hour retry interval after a failed run. Each workspace can check four due feeds per pass. Monday drafts start at 06:00 UTC on a running server. Expiration is also checked on access. If this computer is off, local scheduled work stops. Refresh an open page to see later changes.
+While the local server is running it checks for work after startup and every 15 minutes. Website comparisons run about daily. Eligible feeds run about daily, with a six-hour retry interval after a failed run. Each workspace checks up to four due feeds per pass, or two when a website comparison also runs. Monday drafts start at 06:00 UTC on a running server. Expiration is also checked on access. If this computer is off, local scheduled work stops. Refresh an open page to see later changes.
+
+Website research checks at most five competitors and ten public pages, respects robots and restricted access, and keeps page baselines server-side. Failed reads preserve the previous baseline and never become removal alerts. Changes are text differences to review, not verified improvements. Change history is limited to 50 entries within 90 days. Each owner can run up to ten discovery searches per rolling day, with three per workspace and five minutes between searches; failed attempts count. Manual website checks have a one-minute cooldown. Daily comparisons do not repeat paid AI searches. These operational limits are independent of the displayed, unpurchasable subscription plans.
 
 Local PGlite stores encrypted workspace payloads under `.data/pg`. The separate key file `.data/storage.key` is required for recovery. Membership metadata, lease rows and workspace IDs are outside the encrypted payload. Use disk protection and restrict device access. Keep any permitted backup and its key secure. Stop the app before copying local storage, restore both parts to an isolated path, and reconcile expirations and withdrawals before use. A copy of an exported brief cannot be recalled by this app.
 
@@ -60,6 +62,7 @@ For production research verify rate limits, response sizes, backup recovery, del
 
 ## Engineering and research
 
+- [Website research behavior, coverage and release acceptance](docs/website-research.md)
 - [Step-by-step implementation and launch plan](docs/build-plan.md)
 - [API and permissions](docs/api.md)
 - [Runtime evaluations, Mastra traces, Supabase and Inngest](docs/observability.md)

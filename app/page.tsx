@@ -41,6 +41,7 @@ import {
 } from '../components/Evidence'
 import { Decisions, DecisionDetail, LogDecision } from '../components/Decisions'
 import { Brief, FindingDialog } from '../components/Brief'
+import { Discovery } from '../components/Discovery'
 import { organize } from '../components/analysisView'
 import { Brand, Badge, Chip, ErrorText, Modal, iso, formatCount, formatDate } from '../components/ui'
 
@@ -176,7 +177,8 @@ export default function Page() {
         opened.current = snapshot.workspace.id
         if (!snapshot.workspaces.some((ws) => ws.id === storedWorkspace())) rememberWorkspace()
         else if (active) rememberWorkspace(snapshot.workspace.id)
-        const initialTab = snapshot.workspace.setupRequired ? 'watchlist' : currentTab()
+        const initialTab =
+          snapshot.workspace.setupRequired && !snapshot.workspace.discovery ? 'watchlist' : currentTab()
         writeRoute(initialTab, snapshot.workspace.id, routeFilter(snapshot.workspace), true)
         setTab(initialTab)
         setData(snapshot)
@@ -301,17 +303,21 @@ export default function Page() {
         }
         opened.current = r.data.workspace.id
         setData(r.data)
-        if (['create', 'select', 'login', 'local'].includes(action)) rememberWorkspace(r.data.workspace.id)
+        if (['create', 'discoverCreate', 'select', 'login', 'local'].includes(action))
+          rememberWorkspace(r.data.workspace.id)
         if (r.data.user.local) setLocal(true)
       }
       if (['logout', 'login', 'local'].includes(action))
         try {
           localStorage.setItem('helion.sessionChanged', String(Date.now()))
         } catch {}
-      if (['create', 'select', 'logout'].includes(action))
-        go(r.data?.workspace.setupRequired ? 'watchlist' : 'brief')
+      if (['create', 'discoverCreate', 'discover', 'discoveryRefresh', 'select', 'logout'].includes(action))
+        go(r.data?.workspace.setupRequired && !r.data.workspace.discovery ? 'watchlist' : 'brief')
       if ((action === 'login' || action === 'local') && r.data)
-        go(r.data.workspace.setupRequired ? 'watchlist' : currentTab(), routeFilter(r.data.workspace))
+        go(
+          r.data.workspace.setupRequired && !r.data.workspace.discovery ? 'watchlist' : currentTab(),
+          routeFilter(r.data.workspace),
+        )
       if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
       else if (r.message || successes[action]) setNotice(r.message || successes[action])
       return r
@@ -424,6 +430,8 @@ function Studio({
     p = w.product
   const index = useMemo(() => organize(w), [w])
   const [panel, setPanel] = useState<'menu' | 'switch' | 'portfolio' | 'create' | 'approve' | 'logout'>()
+  const [createWebsite, setCreateWebsite] = useState('')
+  const [createCountry, setCreateCountry] = useState<string>()
   const [editor, setEditor] = useState<Editor>()
   const [finding, setFinding] = useState<Finding>()
   const [logging, setLogging] = useState(false)
@@ -468,6 +476,8 @@ function Studio({
   const close = () => {
     setPanel(undefined)
     setDialogError('')
+    setCreateWebsite('')
+    setCreateCountry(undefined)
   }
   // Move focus in the navigation commit. A later animation frame can steal
   // it from a control the user has already reached on the new screen.
@@ -478,7 +488,7 @@ function Studio({
     document.getElementById('main-content')?.focus({ preventScroll: true })
   })
   const navigate = (next: Tab, filters: Filter = {}, target?: string) => {
-    if (w.setupRequired && !['watchlist', 'settings', 'pricing'].includes(next)) {
+    if (w.setupRequired && !['brief', 'watchlist', 'settings', 'pricing'].includes(next)) {
       next = 'watchlist'
       target = undefined
     }
@@ -548,7 +558,9 @@ function Studio({
   const create = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
-    confirm('create', {
+    const website = String(form.get('website') ?? '').trim()
+    confirm(website ? 'discoverCreate' : 'create', {
+      ...(website ? { url: website } : {}),
       name: form.get('name'),
       country: String(form.get('country')).trim().toUpperCase(),
       question: form.get('question'),
@@ -789,6 +801,8 @@ function Studio({
           {tab === 'brief' && (
             <Brief
               data={data}
+              act={act}
+              busy={busy}
               index={index}
               view={openView}
               openInbox={(product) => navigate('evidence', { product })}
@@ -818,6 +832,9 @@ function Studio({
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('brief')} />
           )}
           {tab === 'pricing' && <Pricing />}
+          {tab === 'watchlist' && w.setupRequired && !w.demo && (
+            <Discovery data={data} act={act} busy={busy} heading="Start with your website" />
+          )}
           {(tab === 'watchlist' || tab === 'sources' || tab === 'settings') && (
             <Control
               key={tab}
@@ -889,24 +906,69 @@ function Studio({
       {panel === 'create' && (
         <Modal title="New workspace" close={close} busy={busy}>
           <form onSubmit={create}>
-            <fieldset disabled={busy} className="stack">
-              <p className="muted">Start a private research project with an empty evidence library.</p>
+            <fieldset
+              disabled={busy}
+              className="stack"
+              onChange={(event) => {
+                const input = event.target
+                if (input instanceof HTMLInputElement && input.name === 'country')
+                  setCreateCountry(input.value)
+              }}
+            >
+              <p className="muted">
+                Enter your website to find competitors and start monitoring. You can also fill in a product
+                and decision question to start with your own research.
+              </p>
+              <label className="field">
+                Website
+                <input
+                  name="website"
+                  inputMode="url"
+                  autoComplete="url"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={2048}
+                  placeholder="your-product.com"
+                  data-first
+                  value={createWebsite}
+                  onChange={(event) => setCreateWebsite(event.target.value)}
+                />
+              </label>
               <label className="field">
                 Product name
-                <input required name="name" maxLength={70} data-first />
+                <input
+                  required={!createWebsite.trim()}
+                  name="name"
+                  maxLength={70}
+                  placeholder={createWebsite.trim() ? 'Optional — discovered from your website' : undefined}
+                />
               </label>
-              <CountryField defaultValue="US" />
+              <CountryField
+                key={createWebsite.trim() ? 'website' : 'manual'}
+                required={!createWebsite.trim()}
+                defaultValue={createCountry ?? (createWebsite.trim() ? '' : 'US')}
+              />
               <label className="field">
                 Decision question
                 <textarea
-                  required
+                  required={!createWebsite.trim()}
                   name="question"
                   maxLength={300}
                   rows={3}
-                  placeholder="Which problem should we solve next?"
+                  placeholder={
+                    createWebsite.trim()
+                      ? 'Optional — what do you want to learn?'
+                      : 'Which problem should we solve next?'
+                  }
                 />
               </label>
               <ErrorText message={dialogError} />
+              {pending === 'discoverCreate' && (
+                <p className="row muted" role="status">
+                  <LoaderCircle size={15} className="spin" aria-hidden /> Reading your website and searching
+                  for competitors. This may take a few minutes.
+                </p>
+              )}
               <div className="form-actions">
                 <button type="button" className="btn" onClick={close}>
                   Cancel

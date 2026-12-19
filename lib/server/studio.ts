@@ -30,6 +30,9 @@ import {
   synchronize,
 } from './research'
 import { checkpoints } from '../checkpoints'
+import { normalizeSiteUrl, SiteReadError } from '../discovery/site'
+import { researchConfigured } from '../discovery/intelligence'
+import { discover, checkDiscovery, reserveDiscovery } from './discovery'
 import type { Source, Run, Overview } from '../types'
 
 const country = z.string().transform(countryCode).pipe(z.string().length(2))
@@ -146,6 +149,9 @@ export async function snapshot(user: Identity, requested?: string) {
   }
   const {
     accountId: _accountId,
+    discoverySnapshots: _discoverySnapshots,
+    discoveryAttempts: _discoveryAttempts,
+    discoveryTargets: _discoveryTargets,
     cursors,
     lastCheck,
     lastMonday,
@@ -247,6 +253,34 @@ function changeSource(w: State, p: Record<string, unknown>) {
 }
 
 type Params = Record<string, unknown>
+function website(value: unknown) {
+  try {
+    return normalizeSiteUrl(z.string().max(2048).parse(value))
+  } catch (error) {
+    if (error instanceof SiteReadError) throw new Problem(error.message)
+    throw error
+  }
+}
+function requireResearch() {
+  expect(researchConfigured(), 'Live competitor discovery is not configured on this server yet.', 503)
+}
+const discoveryMessage = (w: State) =>
+  w.discovery?.error ||
+  (w.discovery?.monitoring
+    ? 'Competitors researched. Daily website monitoring is enabled.'
+    : 'Competitors researched. Website monitoring remains paused.')
+async function reserveSearch(user: Identity, w: State, create = false) {
+  // Lock account cost reservations separately from workspace state. This also
+  // prevents simultaneous create requests from bypassing the daily search cap.
+  await lease('discovery-account-' + (accountId(user) ?? 'legacy'), async () => {
+    reserveDiscovery(
+      w,
+      (await list()).filter((item) => canAccessWorkspace(user, item)),
+    )
+    if (create) await insert(w)
+    else await commit(w)
+  })
+}
 export async function execute(user: Identity, p: Params) {
   const ownerAccount = accountId(user)
   const action = identifier.parse(p.action)
@@ -254,6 +288,28 @@ export async function execute(user: Identity, p: Params) {
   const canReview = user.role !== 'analyst'
   const canEdit = user.role !== 'reviewer'
   if (action === 'select') return { data: await snapshot(user, identifier.parse(p.id)) }
+  if (action === 'discoverCreate') {
+    expect(owner && !user.scope, 'Owner access required.', 403)
+    requireResearch()
+    const url = website(p.url)
+    const market = p.country ? country.parse(p.country) : ''
+    const workspace = blank(randomUUID(), {
+      name: p.name ? name.parse(p.name) : new URL(url).hostname,
+      question: p.question ? question.parse(p.question) : '',
+      country: market,
+      due: date(7),
+      options: '',
+      competitors: [],
+    })
+    if (!market) workspace.setupRequired = true
+    if (ownerAccount !== undefined) workspace.accountId = ownerAccount
+    await reserveSearch(user, workspace, true)
+    await lease(workspace.id, async () => {
+      await discover(workspace, url)
+      await commit(workspace)
+    })
+    return { data: await snapshot(user, workspace.id), message: discoveryMessage(workspace) }
+  }
   if (action === 'create') {
     expect(owner && !user.scope, 'Owner access required.', 403)
     const product = project.parse({
@@ -280,7 +336,8 @@ export async function execute(user: Identity, p: Params) {
     requireWorkspaceAccess(user, w)
     expect(w.revision === p.revision, 'This workspace changed. Refresh to see its latest version.', 409)
     expect(
-      !w.setupRequired || ['product', 'invite', 'revoke'].includes(action),
+      !w.setupRequired ||
+        ['product', 'invite', 'revoke', 'discover', 'discoveryRefresh', 'discoveryMonitor'].includes(action),
       'Set up the product, research question and market in Watchlist first.',
     )
     if (needsPurge(w) || windowChanged(w)) {
@@ -291,6 +348,45 @@ export async function execute(user: Identity, p: Params) {
     }
     let recompute = false
     switch (action) {
+      case 'discover': {
+        expect(owner, 'Owner access required.', 403)
+        expect(!w.demo, 'Start website research in a private workspace.')
+        requireResearch()
+        const url = website(p.url)
+        if (w.discovery?.lastDiscovered)
+          expect(
+            new URL(w.discovery.url).hostname.replace(/^www\./, '') ===
+              new URL(url).hostname.replace(/^www\./, ''),
+            'Create a new workspace to research a different product website.',
+          )
+        await reserveSearch(user, w)
+        await discover(w, url)
+        message = discoveryMessage(w)
+        break
+      }
+      case 'discoveryRefresh': {
+        expect(owner, 'Owner access required.', 403)
+        expect(
+          !w.demo && w.discovery?.lastDiscovered,
+          'Run competitor discovery before checking for changes.',
+        )
+        expect(
+          Date.now() - Date.parse(w.discovery.lastChecked) >= 60000,
+          'Please wait a minute between website checks.',
+          429,
+        )
+        await checkDiscovery(w)
+        message = w.discovery.error || 'Website check complete. Changes appear in your competitive landscape.'
+        break
+      }
+      case 'discoveryMonitor': {
+        expect(owner, 'Owner access required.', 403)
+        expect(!w.demo && w.discovery?.lastDiscovered, 'Run competitor discovery before enabling monitoring.')
+        w.discovery.monitoring = z.boolean().parse(p.enabled)
+        w.discovery.nextCheck = w.discovery.monitoring ? iso() : undefined
+        message = w.discovery.monitoring ? 'Daily website monitoring resumed.' : 'Website monitoring paused.'
+        break
+      }
       case 'invite':
       case 'revoke':
         expect(owner, 'Owner access required.', 403)
