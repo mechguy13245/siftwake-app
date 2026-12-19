@@ -1,6 +1,18 @@
 # Evidence and feed setup
 
-A workspace can run entirely from manual notes and CSV. Automated feeds need a server-side configuration and an active agreement. A configuration badge means the expected settings are present. Only a successful sync confirms that the provider accepted them.
+A workspace can run entirely from manual notes and CSV. All automated feeds need a current authorization. Private providers also need server credentials. A configuration badge means the expected settings are present. Check the actual run status and the retained records after syncing.
+
+## Public GNOME Discourse topics
+
+1. Open a private workspace as owner. Add GIMP or Shotwell to Watchlist, or use a workspace named for that app. In Sources, choose **Add source → GNOME Discourse (RSS)**.
+2. Pick the product, check the [GNOME terms](https://discourse.gnome.org/tos) and [CC BY-SA 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/), and confirm permission. Set a review date and a retention limit of at most 180 days. No API key is required. The server selects the fixed [GIMP](https://discourse.gnome.org/tag/gimp.rss) or [Shotwell](https://discourse.gnome.org/tag/shotwell.rss) feed for that product.
+3. Sync and open Evidence. Compare the topic links and dates with the originals. Repeat a sync to check the duplicate count. A quiet feed may have no posts within the selected period. The scheduler revisits enabled feeds about daily.
+
+Each snapshot contains up to 30 topics. Siftwake keeps the title and a short, filtered first-post excerpt as community feedback. It discards author fields, nested quotes, code, attachments and reply counts. Attribution links go to the original topic and its author. Excerpts are shortened and filtered under CC BY-SA 4.0. Review free text for personal details. Export stays disabled for briefs containing this material.
+
+Posts can include technical questions from contributors. No store rating, language, market or product usage is inferred from membership. Unknown-market posts can provide context and lead to follow-up research. They cannot establish an in-market recommendation or a review trend. Unmatched topics go to manual review.
+
+Each successful sync reconciles stable topic IDs. Edits replace older text. Topics that age out, disappear or roll off the feed are removed from the workspace. A malformed, mismatched or empty feed fails the run and keeps the previous snapshot subject to expiry. Pause excludes records from analysis. Disconnect removes the feed and its records.
 
 ## Import a file
 
@@ -28,7 +40,7 @@ text,product,kind,date,externalId,country,language,version,rating,url,numerator,
 
 Remove names, contacts, addresses and other personal details before importing. The normalizer masks common email, phone, @handle, Reddit username, credential and link patterns in the text. It cannot identify every name, reference or secret. Product names, versions, IDs and public citation paths also need review. Never import access tokens, private URLs, travel documents or unlicensed third-party text.
 
-## Authorize a feed
+## Authorize a credentialed feed
 
 1. Confirm who owns the source, which regions and collection methods are permitted, and whether you may retain text and derived results, run inference locally, and show or export excerpts. Record the agreement reference, expiry and maximum retention in the workspace. Leave exports off unless expressly allowed. Enter a contract-specific stop date on or before the last permitted UTC day.
 2. Choose a separate uppercase prefix for each feed, such as VL_APPLE. Set its environment variables on the server. Never use a public prefix, put secrets in the UI, or commit a populated environment file.
