@@ -15,7 +15,6 @@ import { currentDecision, decisionNames, decisionSummary, inScope, questionGap }
 import { type Index, chartTones } from './analysisView'
 import { Badge, Empty, Chip, Modal, actions, formatCount, formatDate, toneLabels, iso, kindNames } from './ui'
 import { EvidenceList } from './Evidence'
-import { Discovery } from './Discovery'
 
 type BriefProps = {
   data: Snapshot
@@ -308,42 +307,23 @@ export function Brief({
   const products = [...new Set([w.product.name, ...w.product.competitors.map((c) => c.name)])]
   const contra = top?.counterIds.map((id) => index.rows.get(id)).find(Boolean)
   const largest = Math.max(1, ...list.map((f) => all(f).length))
-  const discovery =
-    !w.demo && (!w.evidence.length || w.discovery) ? (
-      <Discovery data={data} act={act} busy={busy}>
-        {!w.evidence.length && (
-          <>
-            <span>Have your own research?</span>
-            {data.user.role !== 'reviewer' && !w.setupRequired && (
-              <button className="btn" onClick={add}>
-                <Plus size={15} /> Add evidence
-              </button>
-            )}
-            <button className="text-action" onClick={() => openWatch()}>
-              View watchlist <ArrowRight size={15} />
-            </button>
-          </>
-        )}
-      </Discovery>
-    ) : null
-  if (!w.evidence.length && discovery) return discovery
   if (!w.evidence.length)
     return (
       <section className="panel">
         <Empty
-          title="Start your first brief"
+          title="Turn feedback into a decision"
           icon={<FileSearch />}
           body={
             data.user.role === 'reviewer'
               ? w.product.question
-              : 'Start with a firsthand note about ' +
-                w.product.name +
-                '. For a comparison, add competitors to the watchlist and check permissions in Sources before importing a CSV.'
+              : w.setupRequired
+                ? 'Your website research is available in Overview. Add your market and question to start analyzing customer feedback.'
+                : 'Add customer interviews, support conversations or reviews to understand what people need. Website observations stay separate in Overview.'
           }
         >
           {data.user.role !== 'reviewer' && (
             <button className="btn primary" onClick={add}>
-              <Plus size={16} /> Add evidence
+              <Plus size={16} /> {w.setupRequired ? 'Set up customer research' : 'Add evidence'}
             </button>
           )}
           <button className="text-action" onClick={() => openWatch()}>
@@ -355,7 +335,6 @@ export function Brief({
   if (!a)
     return (
       <div className="brief-stack">
-        {discovery}
         <section className="panel">
           <Empty
             icon={<Activity />}
@@ -371,7 +350,6 @@ export function Brief({
     )
   return (
     <div className="brief-stack">
-      {discovery}
       <div className="highlights">
         <article className="lead-insight">
           {gap ? (

@@ -10,7 +10,7 @@ async function go(page: Page, tab: string) {
   await expect(page.locator('h1')).toHaveText(tab)
 }
 async function load(page: Page) {
-  await page.goto('/')
+  await page.goto('/#report')
   await expect(page.locator('h1')).toHaveText('Decision brief', { timeout: 25000 })
 }
 async function approve(page: Page) {
@@ -28,7 +28,7 @@ test('a founder can spot an off-topic finding and hand off a dismissal with its 
   await expect(d).toContainText('United States · US')
   await d.getByLabel('Decision question').fill('Why do creators abandon their first export?')
   await button(d, 'Create workspace').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   const briefURL = page.url()
   await go(page, 'Watchlist')
   await button(page, 'Edit watchlist').click()
@@ -38,11 +38,12 @@ test('a founder can spot an off-topic finding and hand off a dismissal with its 
   await button(d, 'Save watchlist').click()
   await expect(d).toHaveCount(0)
   await go(page, 'Sources')
-  await expect(page.getByText(/No automatic feeds/)).toBeVisible()
+  await expect(page.getByText(/No customer feedback feeds/)).toBeVisible()
   await button(page, 'Add source').click()
   await d.getByLabel('Provider').selectOption('reddit')
   await d.getByRole('combobox', { name: 'Product', exact: true }).selectOption('FrameForge')
   await expect(d).toContainText('configure FrameForge')
+  await d.getByText('Connection instructions and setup note', { exact: true }).click()
   await expect(button(d, 'Copy setup note for administrator')).toBeVisible()
   await button(d, 'Close dialog').click()
   await button(page, 'Add notes or CSV').click()

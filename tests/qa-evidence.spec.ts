@@ -37,7 +37,7 @@ async function workspace(page: Page, withCompetitor = false) {
   await field(page, 'country').fill('US')
   await field(page, 'question').fill('Can artists export a draft?')
   await button(page, 'Create workspace').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   if (withCompetitor) {
     await navigate(page, 'Watchlist')
     await button(page, 'Edit watchlist').click()
@@ -48,7 +48,7 @@ async function workspace(page: Page, withCompetitor = false) {
     await expect(dialog(page)).toHaveCount(0)
   }
   await navigate(page, 'Evidence')
-  await expect(page.getByText('No evidence yet')).toBeVisible()
+  await expect(page.getByText('No customer feedback yet')).toBeVisible()
   return name
 }
 
@@ -155,11 +155,11 @@ test('create, inspect, edit and remove all seven feedback types', async ({ page 
       if (kind === 'event') await expect(modal).toContainText('3 of 8 observed · 37.5%')
       await button(modal, 'Close dialog').click()
       await remove(page, text + ' Corrected')
-      await expect(page.getByText('No evidence yet')).toBeVisible()
+      await expect(page.getByText('No customer feedback yet')).toBeVisible()
     })
   }
   await page.reload()
-  await expect(page.getByText('No evidence yet')).toBeVisible()
+  await expect(page.getByText('No customer feedback yet')).toBeVisible()
 })
 
 test('empty, malformed and future input, event constraints, consent and recovery', async ({ page }) => {
@@ -358,7 +358,7 @@ test('reject invalid CSV, report row errors and let users correct them', async (
     await expect(paste).toHaveValue(csv)
   }
   await button(modal, 'Cancel').click()
-  await expect(page.getByText('No evidence yet')).toBeVisible()
+  await expect(page.getByText('No customer feedback yet')).toBeVisible()
 })
 
 test('an oversized replacement cannot accidentally import the previous CSV', async ({ page }) => {
@@ -492,7 +492,7 @@ test.describe('touch input', () => {
     await button(modal, 'Delete').tap()
     await fits()
     await button(modal, 'Delete evidence').tap()
-    await expect(page.getByText('No evidence yet')).toBeVisible()
+    await expect(page.getByText('No customer feedback yet')).toBeVisible()
   })
 })
 

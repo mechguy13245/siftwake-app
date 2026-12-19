@@ -346,7 +346,7 @@ export function Inbox({
     return (
       <section className="panel">
         <Empty
-          title="No evidence yet"
+          title="No customer feedback yet"
           body={
             data.user.role === 'reviewer'
               ? 'Your team can add authorized notes or connect a source.'

@@ -59,8 +59,8 @@ export function Badge({ name, company = false }: { name: string; company?: boole
     />
   )
 }
-export function Brand() {
-  return <span className="wordmark">Siftwake</span>
+export function Brand({ inverse = false }: { inverse?: boolean }) {
+  return <span className={'wordmark' + (inverse ? ' wordmark-inverse' : '')}>Siftwake</span>
 }
 export function Modal({
   title,

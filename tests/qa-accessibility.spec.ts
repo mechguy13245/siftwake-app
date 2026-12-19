@@ -7,7 +7,7 @@ for (const width of [375, 1440]) {
     test.setTimeout(110000)
     await page.setViewportSize({ width, height: width === 375 ? 667 : 900 })
     await page.goto('/')
-    await expect(page.locator('h1')).toHaveText('Decision brief', { timeout: 25000 })
+    await expect(page.locator('h1')).toHaveText('Overview', { timeout: 25000 })
     const scan = async (name: string) => {
       await page.evaluate(() => document.fonts.ready)
       const { violations } = await new AxeBuilder({ page })
@@ -21,6 +21,13 @@ for (const width of [375, 1440]) {
         expect.soft(examples, name + ' · ' + v.id + ' (' + v.nodes.length + ')').toEqual([])
       }
     }
+    await scan('Overview')
+    if (width < 970) await page.getByRole('button', { name: 'Open navigation' }).click()
+    await page
+      .getByRole('navigation', { name: 'Studio' })
+      .getByRole('button', { name: 'Decision brief', exact: true })
+      .click()
+    await expect(page.locator('h1')).toHaveText('Decision brief')
     await scan('Decision brief')
     await page.getByRole('button', { name: 'Review finding' }).click()
     await scan('Finding')

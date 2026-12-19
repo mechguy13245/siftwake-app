@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 test('owner can inspect the latest analysis and compare previous trace stages on mobile', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#report')
   const run = page.getByRole('button', { name: 'Run analysis', exact: true })
   await expect(run).toBeVisible({ timeout: 25000 })
   const approved = await page.getByRole('button', { name: 'Export brief' }).isVisible()
@@ -17,6 +17,7 @@ test('owner can inspect the latest analysis and compare previous trace stages on
   const { data } = await result.json()
   expect(data.diagnostics.runs.length).toBeGreaterThan(1)
   await page.locator('button.nav-item:visible').filter({ hasText: 'Settings' }).click()
+  await page.getByText('Advanced workspace tools', { exact: true }).click()
   const panel = page.getByRole('region', { name: 'AI evaluations' })
   await expect(panel).toContainText('Validation passed')
   await expect(panel).toContainText('Sample data')

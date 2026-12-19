@@ -1,0 +1,256 @@
+.progress {
+  overflow: hidden;
+  position: relative;
+  min-width: 0;
+  border: 1px solid #dedbf7;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 36%, #eae7ff, #fafaff 64%);
+  padding: 20px 22px;
+  color: var(--ink);
+}
+.topline {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  color: #625b83;
+}
+.topline > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.topline i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: glow 2s ease-in-out infinite;
+}
+.timer {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+.scene {
+  height: 190px;
+  max-width: 500px;
+  margin: 0 auto;
+  position: relative;
+}
+.orbit,
+.orbitInner {
+  position: absolute;
+  width: 270px;
+  height: 145px;
+  border: 1px dashed #cbc5f4;
+  border-radius: 50%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.orbitInner {
+  width: 158px;
+  height: 158px;
+  border-style: solid;
+  border-color: #ded9fb;
+}
+.center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 19px;
+  background: white;
+  box-shadow:
+    0 8px 30px #5145e526,
+    0 0 0 9px #ffffff55;
+  animation: breathe 3s ease-in-out infinite;
+}
+.center img {
+  width: 36px;
+  height: 36px;
+}
+.node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e2dff4;
+  border-radius: 11px;
+  background: #fffffff2;
+  box-shadow: 0 4px 16px #2c235008;
+  color: #4f4770;
+  font-size: 11px;
+  font-weight: 550;
+  animation: float 4s ease-in-out infinite;
+}
+.node svg {
+  color: var(--accent);
+}
+.website {
+  left: 0;
+  top: 25px;
+}
+.competitors {
+  right: 0;
+  top: 32px;
+  animation-delay: -1s;
+}
+.features {
+  left: 10px;
+  bottom: 18px;
+  animation-delay: -2s;
+}
+.sources {
+  right: 0;
+  bottom: 24px;
+  animation-delay: -3s;
+}
+.spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  background: #9b91f4;
+  border-radius: 50%;
+  animation: glow 2.6s ease-in-out infinite;
+}
+.sparkOne {
+  left: 38%;
+  top: 19%;
+}
+.sparkTwo {
+  right: 37%;
+  bottom: 15%;
+  animation-delay: -1s;
+}
+.message {
+  text-align: center;
+  min-height: 85px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.message h3 {
+  font-family: var(--sw-display);
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  margin-bottom: 8px;
+}
+.message p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+.domain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #dfdcf0;
+  border-radius: 20px;
+  background: #fff9;
+  padding: 6px 10px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@keyframes float {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes breathe {
+  50% {
+    box-shadow:
+      0 8px 30px #5145e538,
+      0 0 0 14px #ffffff22;
+  }
+}
+@keyframes glow {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (max-width: 540px) {
+  .progress {
+    padding: 17px 14px;
+  }
+  .scene {
+    height: 180px;
+  }
+  .node {
+    font-size: 10px;
+    padding: 8px;
+    gap: 5px;
+  }
+  .node svg {
+    width: 14px;
+    height: 14px;
+  }
+  .website,
+  .features {
+    left: 0;
+  }
+  .orbit {
+    width: 220px;
+  }
+  .center {
+    width: 50px;
+    height: 50px;
+    border-radius: 15px;
+  }
+  .center img {
+    width: 29px;
+  }
+  .message {
+    min-height: 100px;
+  }
+  .message h3 {
+    font-size: 20px;
+  }
+  .message p {
+    font-size: 12px;
+  }
+  .topline {
+    font-size: 10px;
+    gap: 5px;
+  }
+}
+@media (max-width: 350px) {
+  .node span {
+    max-width: 74px;
+  }
+  .node {
+    padding: 7px;
+  }
+  .scene {
+    height: 170px;
+  }
+  .topline {
+    flex-wrap: wrap;
+  }
+  .message {
+    min-height: 110px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress *,
+  .progress *::before,
+  .progress *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -38,7 +38,7 @@ test('public pricing is readable without a studio session or private workspace r
 
 test('in-app pricing preserves the workspace and is discoverable after sign-out', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('Decision brief', { timeout: 25000 })
+  await expect(page.locator('h1')).toHaveText('Overview', { timeout: 25000 })
   const workspace = await page.locator('.workspace-switch').innerText()
   const writes: string[] = []
   page.on('request', (request) => {

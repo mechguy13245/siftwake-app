@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => {
     throw e
   })
-  await page.goto('/')
+  await page.goto('/#report')
   await expect(button(page, 'Review finding')).toBeVisible({ timeout: 25000 })
 })
 
@@ -334,7 +334,7 @@ test('editing a cited record invalidates a logged decision and approval in its o
   await modal.getByLabel('Product name').fill('Decision QA')
   await modal.getByLabel('Decision question').fill('Can new users export a clip?')
   await button(modal, 'Create workspace').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await navigate(page, 'Decisions')
   await button(page, 'Open brief').click()
   await button(page, 'Add evidence').click()

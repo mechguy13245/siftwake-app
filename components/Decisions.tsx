@@ -284,7 +284,11 @@ export function Decisions({
         <Empty
           icon={<BookOpenCheck />}
           title="No decisions recorded"
-          body="Choose a next step in the brief, then return here to record check-ins or test results."
+          body={
+            data.workspace.analysis?.findings.length
+              ? 'Choose a finding in your decision brief, then track the action and what happened here.'
+              : 'Start with customer feedback. Your decision brief will help you choose what to test, investigate or watch.'
+          }
         >
           <button className="btn primary" onClick={goBrief}>
             Open brief <ArrowRight size={15} />

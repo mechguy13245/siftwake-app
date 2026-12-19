@@ -22,6 +22,7 @@ export function Portfolio({ data, close, busy, error, select }: Props) {
     return (
       <div className="portfolio-list">
         {items.map(({ id, name, demo, overview: o }) => {
+          const discovery = id === data.workspace.id ? data.workspace.discovery : undefined
           const state = !o
             ? 'Unavailable'
             : o.needsRefresh
@@ -30,7 +31,13 @@ export function Portfolio({ data, close, busy, error, select }: Props) {
                 ? 'Approved'
                 : o.evidence
                   ? 'Draft'
-                  : 'Empty'
+                  : discovery
+                    ? discovery.status === 'failed' && !discovery.lastDiscovered
+                      ? 'Research needs retry'
+                      : discovery.monitoring
+                        ? 'Monitoring enabled'
+                        : 'Research saved'
+                    : 'No feedback yet'
           return (
             <button
               key={id}
@@ -54,13 +61,27 @@ export function Portfolio({ data, close, busy, error, select }: Props) {
                 {o && (
                   <>
                     {o.top && !o.needsRefresh && <span>{o.top}</span>}
-                    <small>
-                      {o.country} · Decision due {formatDate(o.due)}
-                    </small>
-                    <small>
-                      {formatCount(o.evidence, 'record')} · {formatCount(o.findings, 'finding')} · {o.planned}{' '}
-                      planned
-                    </small>
+                    {(o.country || o.evidence > 0) && (
+                      <small>
+                        {[o.country, o.evidence > 0 ? 'Decision due ' + formatDate(o.due) : '']
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                    )}
+                    {discovery && (
+                      <small className="portfolio-research">
+                        {formatCount(discovery.competitors.length, 'competitor suggestion')} ·{' '}
+                        {formatCount(discovery.observations.length, 'website observation')}
+                      </small>
+                    )}
+                    {o.evidence > 0 ? (
+                      <small>
+                        {formatCount(o.evidence, 'feedback record')} · {formatCount(o.findings, 'finding')} ·{' '}
+                        {o.planned} planned
+                      </small>
+                    ) : (
+                      !discovery && <small>Open to view website research or add customer feedback.</small>
+                    )}
                     {!!(o.followUps || o.issues) && (
                       <span className="row portfolio-flags">
                         {!!o.followUps && (
@@ -91,6 +112,20 @@ export function Portfolio({ data, close, busy, error, select }: Props) {
     <Modal title="Studio portfolio" wide close={close} busy={busy}>
       <div className="stack">
         <ErrorText message={error} />
+        <div className="portfolio-summary" aria-label="Portfolio summary">
+          <div>
+            <strong>{projects.length}</strong>
+            <span>Private workspaces</span>
+          </div>
+          <div>
+            <strong>{reviews}</strong>
+            <span>Follow-ups due</span>
+          </div>
+          <div>
+            <strong>{issues}</strong>
+            <span>Source issues</span>
+          </div>
+        </div>
         <section className="portfolio-group">
           <h3>Private workspaces</h3>
           <p>

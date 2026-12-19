@@ -4,7 +4,7 @@ const button = (page: Page | Locator, name: string) => page.getByRole('button', 
 const route = (page: Page, label: string) =>
   page.locator('button.nav-item:visible').filter({ hasText: label }).click()
 const first = async (page: Page) => {
-  await page.goto('/')
+  await page.goto('/#report')
   await expect(button(page, 'Review finding')).toBeVisible({ timeout: 25000 })
 }
 const isFit = async (page: Page) => {
@@ -68,7 +68,7 @@ test('private project, watchlist, note, edit, CSV replay, restricted feed and re
   await modal.locator('[name=country]').fill('US')
   await modal.locator('[name=question]').fill('Can users finish a draft?')
   await button(page, 'Create workspace').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await route(page, 'Watchlist')
   await button(page, 'Edit watchlist').click()
   await button(page, 'Add competitor').click()
@@ -134,6 +134,8 @@ test('mobile navigation, chart widths and Gateleaf switch', async ({ page }) => 
   }
   await page.locator('.mobile-switch').click()
   await button(page.getByRole('dialog'), 'Gateleaf Sample').click()
+  await button(page, 'Open navigation').click()
+  await route(page, 'Decision brief')
   await expect(page.getByText('Flag what changes when a trip moves').first()).toBeVisible()
   await button(page, 'Review finding').click()
   await isFit(page)
@@ -144,8 +146,9 @@ test('private simulation saves nothing and local sign-out works', async ({ page 
   await first(page)
   await page.locator('.workspace-switch').click()
   await button(page.getByRole('dialog'), 'VidLash').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await route(page, 'Settings')
+  await page.getByText('Advanced workspace tools', { exact: true }).click()
   await button(page, 'Open task').click()
   await button(page, 'Start practice').click()
   await page.locator('[name=credits]').selectOption('2')
@@ -153,11 +156,11 @@ test('private simulation saves nothing and local sign-out works', async ({ page 
   await expect(page.getByText(/Correct response/)).toBeVisible()
   await page.keyboard.press('Escape')
   await route(page, 'Evidence')
-  await expect(page.getByText('No evidence yet')).toBeVisible()
+  await expect(page.getByText('No customer feedback yet')).toBeVisible()
   await button(page, 'Sign out').click()
   await page.getByRole('dialog').getByText('Sign out', { exact: true }).click()
   await button(page, 'Open local studio').click()
-  await expect(page.locator('h1')).toHaveText('Decision brief')
+  await expect(page.locator('h1')).toHaveText('Overview')
 })
 
 test('watchlist compares supporting records by product, including a friction-only view', async ({ page }) => {
@@ -182,6 +185,8 @@ test('owner portfolio distinguishes sample projects from private ones on mobile'
   await expect(button(page, 'Open private workspace, VidLash')).toBeVisible()
   await isFit(page)
   await button(page, 'Open sample workspace, Gateleaf').click()
+  await button(page, 'Open navigation').click()
+  await route(page, 'Decision brief')
   await expect(page.getByText('Flag what changes when a trip moves').first()).toBeVisible()
 })
 

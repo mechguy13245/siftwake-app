@@ -111,20 +111,21 @@ test('a domain starts website research with a real waiting state and cited, date
     await route.fulfill({ json: { data: state } })
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Start your first brief' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'See who’s building in your space' })).toBeVisible()
   await expect(page.getByLabel('Your website')).toHaveValue('xpectraflow.com')
   await button(page, 'Research competitors').click()
-  await expect(page.getByRole('status')).toContainText('Reading your website and searching for competitors')
+  await expect(page.getByRole('status')).toContainText('Understanding your product')
   await expect(button(page, 'Researching…')).toBeDisabled()
   expect(requests).toEqual([
     { action: 'discover', workspace: state.workspace.id, revision: 1, url: 'xpectraflow.com' },
   ])
   release()
-  await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Signal Archive', exact: true })).toHaveAttribute(
     'href',
     'https://example.org/',
   )
+  await page.getByText('Research details', { exact: true }).click()
   await expect(page.getByRole('link', { name: 'Signal Archive product page' })).toHaveAttribute(
     'href',
     'https://example.org/product',
@@ -134,6 +135,10 @@ test('a domain starts website research with a real waiting state and cited, date
   ).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Pricing requires a sales conversation' })).toBeVisible()
   await expect(page.getByText('No changes recorded yet.', { exact: false })).toBeVisible()
+  await page
+    .getByRole('group', { name: 'Landscape views' })
+    .getByRole('button', { name: 'Coverage', exact: true })
+    .click()
   for (const name of ['Reddit feedback', 'Meta ads']) {
     const card = page.locator('article').filter({ has: page.getByRole('heading', { name, exact: true }) })
     await expect(card).toContainText('Not connected')
@@ -165,7 +170,7 @@ test('a failed scan keeps the domain and allows a useful retry', async ({ page }
   await expect(page.getByLabel('Your website')).toHaveValue('https://xpectraflow.com/')
   await expect(button(page, 'Research competitors')).toBeEnabled()
   await button(page, 'Research competitors').click()
-  await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
   expect(calls).toBe(2)
 })
@@ -218,7 +223,11 @@ test('saved failures expose safe owner diagnostics and indexed results show thei
     return route.fulfill({ json: { data: state } })
   })
   await page.goto('/')
-  await page.getByText('Research details', { exact: true }).click()
+  await page
+    .getByRole('group', { name: 'Landscape views' })
+    .getByRole('button', { name: 'Coverage', exact: true })
+    .click()
+  await page.getByText('Research diagnostics', { exact: true }).click()
   await expect(page.getByText('a'.repeat(32), { exact: true })).toBeVisible()
   await expect(page.getByText('Stage: report_validation.', { exact: false })).toContainText(
     'Reason: target_unverified',
@@ -226,6 +235,7 @@ test('saved failures expose safe owner diagnostics and indexed results show thei
   await expect(button(page, 'Check for changes')).toBeDisabled()
   await expect(button(page, 'Resume monitoring')).toBeDisabled()
   await button(page, 'Find competitors again').click()
+  await page.getByText('About this product', { exact: true }).click()
   await expect(page.getByText('Identified from indexed official sources.', { exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Official Xpectra product source' })).toHaveAttribute(
     'href',
@@ -234,7 +244,11 @@ test('saved failures expose safe owner diagnostics and indexed results show thei
   state.user.role = 'analyst'
   delete state.diagnostics
   await page.reload()
-  await expect(page.getByText('Research details', { exact: true })).toHaveCount(0)
+  await page
+    .getByRole('group', { name: 'Landscape views' })
+    .getByRole('button', { name: 'Coverage', exact: true })
+    .click()
+  await expect(page.getByText('Research diagnostics', { exact: true })).toHaveCount(0)
 })
 
 test('switching workspaces clears the previous website draft and scan error', async ({ page }) => {
@@ -259,6 +273,7 @@ test('switching workspaces clears the previous website draft and scan error', as
     return route.fulfill({ json: { data: state } })
   })
   await page.goto('/')
+  await page.getByText('Research settings', { exact: true }).click()
   await expect(page.getByLabel('Your website')).toHaveValue('https://xpectraflow.com/')
   await page.getByLabel('Your website').fill('https://edited.example.org/')
   await button(page, 'Find competitors again').click()
@@ -267,14 +282,15 @@ test('switching workspaces clears the previous website draft and scan error', as
 
   await page.locator('.workspace-switch').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Fresh project', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Start your first brief' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'See who’s building in your space' })).toBeVisible()
   await expect(page.getByLabel('Your website')).toHaveValue('')
   await expect(button(page, 'Research competitors')).toBeDisabled()
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toHaveCount(0)
 
   await page.locator('.workspace-switch').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Xpectra', exact: true }).click()
+  await page.getByText('Research settings', { exact: true }).click()
   await expect(page.getByLabel('Your website')).toHaveValue('https://xpectraflow.com/')
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
 })
@@ -314,6 +330,7 @@ test('monitor controls persist pause and resume, and checks display actual chang
   await expect(button(page, 'Pause monitoring')).toBeVisible()
   await button(page, 'Check for changes').click()
   await expect(page.getByRole('heading', { name: 'New comparison feature' })).toBeVisible()
+  await page.getByText('Compare change', { exact: true }).click()
   await expect(page.getByText('Review one test at a time.', { exact: true })).toBeVisible()
   await expect(page.getByText('Compare several test runs.', { exact: true })).toBeVisible()
   expect(requests.map(({ action, enabled, revision }) => ({ action, enabled, revision }))).toEqual([
@@ -337,18 +354,27 @@ test('new accounts can research before selecting a country and still finish manu
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Start with your website' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Set up your research' })).toBeVisible()
-  await page.locator('button.nav-item').filter({ hasText: 'Decision brief' }).click()
-  await expect(page.locator('h1')).toHaveText('Decision brief')
+  await page.locator('button.nav-item').filter({ hasText: 'Overview' }).click()
+  await expect(page.locator('h1')).toHaveText('Overview')
   await page.getByLabel('Your website').fill('xpectraflow.com')
   await button(page, 'Research competitors').click()
-  await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
   expect(request).toMatchObject({ action: 'discover', url: 'xpectraflow.com' })
   expect(request).not.toHaveProperty('country')
   expect(state.workspace.product.country).toBe('')
   await page.reload()
-  await expect(page.locator('h1')).toHaveText('Decision brief')
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await page.locator('button.nav-item').filter({ hasText: 'Sources' }).click()
+  await expect(page.getByRole('heading', { name: 'Website monitoring', exact: true })).toBeVisible()
+  await expect(button(page, 'Add source')).toHaveCount(0)
+  await button(page, 'Set up customer research').click()
+  await expect(page.locator('h1')).toHaveText('Watchlist')
+  await expect(page.getByLabel('Market code')).toBeFocused()
+  await page.locator('button.nav-item').filter({ hasText: 'Overview' }).click()
   await page.locator('button.nav-item').filter({ hasText: 'Evidence' }).click()
   await expect(page.locator('h1')).toHaveText('Watchlist')
+  await expect(page.getByText('Add customer research details')).toBeVisible()
+  await expect(page.getByLabel('Market code')).toBeVisible()
   await expect(page.getByLabel('Market code')).toHaveValue('')
 })
 
@@ -377,7 +403,7 @@ test('a URL-only new workspace uses one atomic create-and-research request and s
   await expect(modal.getByLabel('Country code')).toHaveValue('')
   await modal.getByRole('button', { name: 'Create workspace', exact: true }).click()
   await expect(modal).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
   expect(requests).toEqual([
     {
       action: 'discoverCreate',
@@ -400,7 +426,7 @@ test('research is readable on mobile and desktop, and only owners can run checks
   state.workspace.discovery = research()
   await serve(page, state, (route) => route.fulfill({ status: 500 }))
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
   for (const width of [320, 390, 768, 1420]) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(() => document.fonts.ready)
@@ -412,7 +438,7 @@ test('research is readable on mobile and desktop, and only owners can run checks
   for (const role of ['reviewer', 'analyst'] as const) {
     state.user.role = role
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
     await expect(page.getByLabel('Your website')).toHaveCount(0)
     await expect(button(page, 'Check for changes')).toHaveCount(0)
     await expect(button(page, 'Pause monitoring')).toHaveCount(0)

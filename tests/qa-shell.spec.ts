@@ -3,7 +3,16 @@ import { randomUUID } from 'node:crypto'
 
 const button = (scope: Page | Locator, name: string) => scope.getByRole('button', { name, exact: true })
 const modal = (p: Page) => p.getByRole('dialog').last()
-const tabs = ['Decision brief', 'Evidence', 'Decisions', 'Watchlist', 'Sources', 'Settings', 'Pricing']
+const tabs = [
+  'Overview',
+  'Decision brief',
+  'Evidence',
+  'Decisions',
+  'Watchlist',
+  'Sources',
+  'Settings',
+  'Pricing',
+]
 const start = async (page: Page, path = '/') => {
   await page.goto(path)
   await expect(page.locator('h1')).toBeVisible({ timeout: 25000 })
@@ -46,7 +55,7 @@ test('skip link, browser back and forward, deep link reload and stale preference
   await expect(page.locator('h1')).toHaveText('Settings')
   expect(await page.evaluate(() => localStorage.getItem('helion.activeWorkspace'))).toBeNull()
   await start(page, '/#unrecognized')
-  await expect(page.locator('h1')).toHaveText('Decision brief')
+  await expect(page.locator('h1')).toHaveText('Overview')
 })
 
 test('retry after a temporary load failure, cancel sign-out and end both tabs together', async ({
@@ -61,7 +70,7 @@ test('retry after a temporary load failure, cancel sign-out and end both tabs to
   await page.goto('/')
   await expect(page.locator('main').getByRole('alert')).toContainText('Temporarily unavailable')
   await button(page, 'Retry').click()
-  await expect(page.locator('h1')).toHaveText('Decision brief', { timeout: 25000 })
+  await expect(page.locator('h1')).toHaveText('Overview', { timeout: 25000 })
   const second = await context.newPage()
   await start(second, '/#evidence')
   await button(page, 'Sign out').click()
@@ -89,7 +98,7 @@ test('retry after a temporary load failure, cancel sign-out and end both tabs to
   await key.press('Enter')
   await expect(page.locator('main').getByRole('alert')).toContainText('valid access key')
   await button(page, 'Open local studio').click()
-  await expect(page.locator('h1')).toHaveText('Decision brief')
+  await expect(page.locator('h1')).toHaveText('Overview')
   await expect(second.locator('h1')).toHaveText('Evidence')
 })
 
@@ -110,7 +119,7 @@ test('workspace validation, toast dismissal and concurrent editors preserve an u
   await expect(d.getByLabel('Country code')).toBeFocused()
   await d.getByLabel('Country code').fill('in')
   await button(d, 'Create workspace').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await button(page, 'Dismiss message').click()
   await expect(page.locator('.toast')).toHaveCount(0)
   await navigate(page, 'Evidence')
@@ -163,7 +172,7 @@ test('touch navigation, on-screen input sizing and landscape editor', async ({
   try {
     const page = await context.newPage()
     await start(page)
-    for (const name of [...tabs.slice(1), tabs[0]]) {
+    for (const name of [...tabs.filter((name) => name !== 'Decision brief'), 'Decision brief']) {
       await button(page, 'Open navigation').tap()
       await modal(page).locator('.nav-item').filter({ hasText: name }).tap()
       await expect(page.locator('h1')).toHaveText(name)
@@ -195,11 +204,11 @@ test('empty workspace shortcuts, current workspace selection and first evidence 
   await start(page)
   await button(page, 'Studio portfolio').click()
   await button(modal(page), 'Open private workspace, VidLash').click()
-  await expect(page.getByText('Start your first brief')).toBeVisible()
+  await expect(page.getByText('See who’s building in your space')).toBeVisible()
   await page.locator('.workspace-switch').click()
   await button(modal(page), 'VidLash').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await button(page, 'View watchlist').click()
+  await navigate(page, 'Watchlist')
   await expect(page.locator('h1')).toHaveText('Watchlist')
   await navigate(page, 'Decisions')
   await button(page, 'Open brief').click()
@@ -260,7 +269,7 @@ test('missing analysis, empty findings and stale coverage link back to records a
     delete w.sources[0].lastSuccess
     await r.fulfill({ response, json: data })
   })
-  await start(page)
+  await start(page, '/#report')
   await expect(page.getByText('No current brief')).toBeVisible()
   await button(page, 'Review sources').click()
   await expect(page.locator('h1')).toHaveText('Sources')
@@ -268,7 +277,9 @@ test('missing analysis, empty findings and stale coverage link back to records a
   await button(page, 'View evidence').click()
   await expect(page.locator('h1')).toHaveText('Evidence')
   missing = false
-  await start(page)
+  await start(page, '/#report')
+  // A fragment-only navigation keeps the current snapshot; reload the changed fixture.
+  await page.reload()
   await expect(page.getByText('Gather more evidence')).toBeVisible()
   await button(page, 'View evidence').click()
   await expect(page.locator('.inbox .record').first()).toBeVisible()
