@@ -1,4 +1,5 @@
 import { useLayoutEffect, useId, useRef, type ReactNode } from 'react'
+import { useModalHistory } from './modalHistory'
 import { X } from 'lucide-react'
 import type { Kind, Finding, Observation } from '../lib/types'
 
@@ -17,8 +18,19 @@ export const actions: Record<Finding['recommendation'], string> = {
   watch: 'Watch',
   hold: 'Hold',
 }
-export const sentiments: Observation['sentiment'][] = ['negative', 'mixed', 'neutral', 'positive']
-export const toneLabels = { positive: 'Positive', negative: 'Negative', mixed: 'Mixed', neutral: 'Neutral' }
+export const sentiments: Exclude<Observation['sentiment'], 'review'>[] = [
+  'negative',
+  'mixed',
+  'neutral',
+  'positive',
+]
+export const toneLabels = {
+  review: 'Needs review',
+  positive: 'Positive',
+  negative: 'Negative',
+  mixed: 'Mixed',
+  neutral: 'Neutral',
+}
 export function formatDate(value: string, year = true, time = false) {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return 'Unknown date'
@@ -55,6 +67,7 @@ export function Modal({
   overline,
   close,
   wide = false,
+  tabs,
   children,
   busy = false,
 }: {
@@ -62,11 +75,13 @@ export function Modal({
   overline?: string
   close: () => void
   wide?: boolean
+  tabs?: ReactNode
   children: ReactNode
   busy?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  useModalHistory(ref, close, busy)
   useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
@@ -77,7 +92,7 @@ export function Modal({
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={wide ? 'dialog wide' : 'dialog'}
+      className={tabs ? 'dialog wide finding-dialog' : wide ? 'dialog wide' : 'dialog'}
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) close()
@@ -105,7 +120,8 @@ export function Modal({
             <X size={19} />
           </button>
         </div>
-        {children}
+        {tabs}
+        {tabs ? <div className="finding-body">{children}</div> : children}
       </div>
     </dialog>
   )

@@ -2038,3 +2038,74 @@ html:has(dialog[open]) {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Keep title and topic navigation stationary while the records scroll. */
+.dialog.finding-dialog {
+  height: min(790px, calc(100dvh - 48px));
+  overflow: hidden;
+}
+.finding-dialog .dialog-in {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.finding-dialog .dialog-title {
+  margin-bottom: 12px;
+}
+.finding-dialog .segmented {
+  flex: none;
+  margin-bottom: 14px;
+}
+.finding-dialog .segmented button {
+  flex-basis: 0;
+  min-width: 0;
+  min-height: 44px;
+}
+.finding-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px 6px 10px 3px;
+  scrollbar-gutter: stable;
+}
+.team-plan {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.team-plan p + p {
+  margin-top: 4px;
+}
+.gap-actions {
+  margin-top: 16px;
+}
+.chart-labels {
+  gap: 10px;
+}
+.chart-labels span {
+  white-space: nowrap;
+}
+@container (max-width: 285px) {
+  .chart-labels span:nth-child(2),
+  .chart-labels span:nth-child(3) {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .dialog.finding-dialog {
+    height: calc(100dvh - 24px);
+  }
+  .finding-dialog .dialog-in {
+    padding: 14px 12px 4px;
+  }
+  .finding-dialog .dialog-title h2 {
+    font-size: 17px;
+  }
+  .finding-dialog .segmented button {
+    padding: 4px 2px;
+    font-size: 11px;
+    overflow-wrap: normal;
+  }
+  .finding-dialog .segmented button:nth-child(2) {
+    flex-grow: 1.3;
+  }
+}

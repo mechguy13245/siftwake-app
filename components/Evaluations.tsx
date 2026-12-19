@@ -27,7 +27,11 @@ function RunSummary({ run }: { run: ResearchRun }) {
         </span>
         <Chip
           label={
-            passed ? 'Validation passed' : run.status === 'error' ? 'Analysis failed' : 'Validation failed'
+            passed
+              ? 'Validation passed · data checks'
+              : run.status === 'error'
+                ? 'Analysis failed'
+                : 'Validation failed'
           }
           tone={passed ? 'positive' : 'negative'}
         />
@@ -42,7 +46,7 @@ function RunSummary({ run }: { run: ResearchRun }) {
           <dd>{passed && run.records ? percent.format(run.classifiedShare) : '—'}</dd>
         </div>
         <div>
-          <dt>With counterpoints</dt>
+          <dt>With positive experiences</dt>
           <dd>{passed && run.findings ? percent.format(run.counterpointShare) : '—'}</dd>
         </div>
         <div>
@@ -52,7 +56,7 @@ function RunSummary({ run }: { run: ResearchRun }) {
       </dl>
       <p className="footnote">
         {passed
-          ? 'Citation coverage measures how many findings include evidence. Review the sources to judge accuracy.'
+          ? 'These checks verify citations and consistency. The percentages measure coverage. They cannot tell you whether the brief answers your question or a suggestion will work.'
           : 'No verified brief was saved for this run. Check the model and evidence, then rerun the analysis.'}
       </p>
     </div>

@@ -17,6 +17,7 @@ import {
   LoaderCircle,
   ArrowUpRight,
   LogOut,
+  LockKeyhole,
   Menu,
   Plus,
   RefreshCw,
@@ -24,10 +25,18 @@ import {
   X,
 } from 'lucide-react'
 import type { Snapshot, Act, Evidence, Finding, ControlProps } from '../lib/types'
+import { exportBlockers, questionGap } from '../lib/brief'
 import { CountryField } from '../components/CountryField'
 import { Control } from '../components/Control'
 import { Portfolio } from '../components/Portfolio'
-import { EvidenceDetails, EvidenceEditor, Inbox, type Filter, type Editor } from '../components/Evidence'
+import {
+  EvidenceSaveNotice,
+  EvidenceDetails,
+  EvidenceEditor,
+  Inbox,
+  type Filter,
+  type Editor,
+} from '../components/Evidence'
 import { Decisions, DecisionDetail, LogDecision } from '../components/Decisions'
 import { Brief, FindingDialog } from '../components/Brief'
 import { organize } from '../components/analysisView'
@@ -44,8 +53,37 @@ const nav = {
 type Tab = keyof typeof nav
 const order = Object.keys(nav) as Tab[]
 function currentTab() {
-  const id = location.hash.slice(1) as Tab
+  const id = location.hash.slice(1).split('?')[0] as Tab
   return order.includes(id) ? id : 'brief'
+}
+function routeParams() {
+  return new URLSearchParams(location.hash.split('?')[1])
+}
+function routeFilter(w: Snapshot['workspace']): Filter {
+  if (currentTab() !== 'evidence') return {}
+  const params = routeParams()
+  if (params.get('workspace') !== w.id) return {}
+  const filter: Filter = {}
+  const product = params.get('product'),
+    source = params.get('source'),
+    tone = params.get('tone'),
+    kind = params.get('kind')
+  if (product && w.evidence.some((e) => e.product === product)) filter.product = product
+  if (source && w.sources.some((s) => s.id === source)) filter.source = source
+  if (tone && ['neutral', 'mixed', 'negative', 'positive', 'review', 'unclassified'].includes(tone))
+    filter.tone = tone
+  if (kind && w.evidence.some((e) => e.kind === kind)) filter.kind = kind as Filter['kind']
+  if (params.get('search')) filter.search = params.get('search')!.slice(0, 4000)
+  return filter
+}
+function writeRoute(tab: Tab, id?: string, filter: Filter = {}, replace = false) {
+  const params = new URLSearchParams()
+  if (id) params.set('workspace', id)
+  if (tab === 'evidence') for (const [key, value] of Object.entries(filter)) if (value) params.set(key, value)
+  const hash = '#' + tab + (params.size ? '?' + params.toString() : '')
+  if (location.hash === hash && !history.state?.siftwakeModal) return
+  if (replace || history.state?.siftwakeModal) history.replaceState(null, '', hash)
+  else history.pushState(null, '', hash)
 }
 const lastWorkspace = 'helion.activeWorkspace'
 function storedWorkspace() {
@@ -96,10 +134,16 @@ export default function Page() {
   const [pending, setPending] = useState('')
   const lock = useRef(false)
   const [notice, setNotice] = useState('')
+  const opened = useRef('')
   const [tab, setTab] = useState<Tab>('brief')
   useEffect(() => {
     const controller = new AbortController()
     const handle = () => {
+      const next = routeParams().get('workspace')
+      if (next && opened.current && next !== opened.current) {
+        location.reload()
+        return
+      }
       setTab(currentTab())
       window.scrollTo({ top: 0 })
     }
@@ -107,7 +151,7 @@ export default function Page() {
     window.addEventListener('hashchange', handle)
     ;(async () => {
       try {
-        const active = storedWorkspace()
+        const active = routeParams().get('workspace') || storedWorkspace()
         const load = (id?: string | null) =>
           fetch('/api/studio' + (id ? '?workspace=' + encodeURIComponent(id) : ''), {
             cache: 'no-store',
@@ -120,13 +164,16 @@ export default function Page() {
         }
         const r = await parse(response)
         if (response.status === 401) {
-          rememberWorkspace()
           setLocal(!!r.local)
           return
         }
         if (!response.ok || (!r.data && !('workspace' in r)))
           throw Error(r.error || 'Could not open the workspace.')
         const snapshot = r.data ?? (r as unknown as Snapshot)
+        opened.current = snapshot.workspace.id
+        if (!snapshot.workspaces.some((ws) => ws.id === storedWorkspace())) rememberWorkspace()
+        else if (active) rememberWorkspace(snapshot.workspace.id)
+        writeRoute(currentTab(), snapshot.workspace.id, routeFilter(snapshot.workspace), true)
         setData(snapshot)
         setLocal(snapshot.user.local)
       } catch (e) {
@@ -151,8 +198,8 @@ export default function Page() {
       return () => clearTimeout(timer)
     }
   }, [notice])
-  function go(next: Tab) {
-    if (location.hash !== '#' + next) history.pushState(null, '', '#' + next)
+  function go(next: Tab, filter?: Filter) {
+    writeRoute(next, opened.current, filter)
     setTab(next)
     window.scrollTo({ top: 0 })
   }
@@ -181,7 +228,7 @@ export default function Page() {
         )
       }
       if (response.status === 401) {
-        rememberWorkspace()
+        opened.current = ''
         setData(undefined)
         setLocal(!!r.local)
       }
@@ -192,9 +239,19 @@ export default function Page() {
       if (!response.ok) throw Error(r.error || 'The operation failed. Please retry.')
       if (action === 'logout') {
         setData(undefined)
-        rememberWorkspace()
+        opened.current = ''
       }
       if (r.data) {
+        if (action === 'login' || action === 'local') {
+          const wanted = routeParams().get('workspace') || storedWorkspace()
+          if (wanted && wanted !== r.data.workspace.id && r.data.workspaces.some((x) => x.id === wanted)) {
+            const response = await fetch('/api/studio?workspace=' + encodeURIComponent(wanted), {
+              cache: 'no-store',
+            })
+            if (response.ok) r.data = (await response.json()) as Snapshot
+          }
+        }
+        opened.current = r.data.workspace.id
         setData(r.data)
         if (['create', 'select', 'login', 'local'].includes(action)) rememberWorkspace(r.data.workspace.id)
         if (r.data.user.local) setLocal(true)
@@ -203,7 +260,9 @@ export default function Page() {
         try {
           localStorage.setItem('helion.sessionChanged', String(Date.now()))
         } catch {}
-      if (['create', 'select', 'login', 'local', 'logout'].includes(action)) go('brief')
+      if (['create', 'select', 'logout'].includes(action)) go('brief')
+      if ((action === 'login' || action === 'local') && r.data)
+        go(currentTab(), routeFilter(r.data.workspace))
       if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
       else if (r.message || successes[action]) setNotice(r.message || successes[action])
       return r
@@ -339,7 +398,7 @@ function Studio({
   tab,
   go,
   pending,
-}: Omit<ControlProps, 'tab'> & { tab: Tab; go: (tab: Tab) => void; pending: string }) {
+}: Omit<ControlProps, 'tab'> & { tab: Tab; go: (tab: Tab, filter?: Filter) => void; pending: string }) {
   const w = data.workspace,
     p = w.product
   const index = useMemo(() => organize(w), [w])
@@ -351,13 +410,27 @@ function Studio({
   const entry = index.rows.get(viewId)
   const [decisionId, setDecisionId] = useState('')
   const decision = w.decisions.find((d) => d.id === decisionId)
-  const [filter, setFilter] = useState<Filter>({})
+  const [filter, setFilter] = useState<Filter>(() => routeFilter(w))
+  const [savedId, setSavedId] = useState('')
+  const [controlTarget, setControlTarget] = useState<string>()
+  const blockers = exportBlockers(w, iso())
+  const gap = questionGap(w)
+  useEffect(() => {
+    const restore = () => {
+      setFilter(routeFilter(w))
+      setSavedId('')
+      setControlTarget(undefined)
+    }
+    window.addEventListener('hashchange', restore)
+    return () => window.removeEventListener('hashchange', restore)
+  }, [w])
   const [error, setError] = useState('')
   const [dialogError, setDialogError] = useState('')
   const [rerun, setRerun] = useState(false)
   const openView = (item: Evidence) => setViewId(item.id)
   const openEditor = (next: Editor) => {
     setViewId('')
+    setSavedId('')
     setEditor(next)
   }
   const add = () => openEditor({ mode: 'new' })
@@ -380,12 +453,15 @@ function Studio({
     focusMain.current = false
     document.getElementById('main-content')?.focus({ preventScroll: true })
   })
-  const navigate = (next: Tab) => {
+  const navigate = (next: Tab, filters: Filter = {}, target?: string) => {
     close()
     setError('')
-    setFilter({})
+    setEditor(undefined)
+    setFilter(filters)
+    setSavedId('')
+    setControlTarget(target)
     focusMain.current = true
-    go(next)
+    go(next, filters)
   }
   const closeFinding = () => {
     setFinding(undefined)
@@ -399,7 +475,6 @@ function Studio({
       (s.lastError || !s.lastSuccess || Date.now() - Date.parse(s.lastSuccess) > 2 * 86400000),
   )
   useLayoutEffect(() => {
-    setEditor(undefined)
     setFinding(undefined)
     setDecisionId('')
     setViewId('')
@@ -427,7 +502,13 @@ function Studio({
       const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
       const a = document.createElement('a')
       a.href = url
-      a.download = p.name.replace(/[^a-z0-9-]+/gi, '-') + '-brief-' + iso() + '.md'
+      a.download =
+        p.name.replace(/[^a-z0-9-]+/gi, '-') +
+        '-brief-r' +
+        w.revision +
+        '-' +
+        new Date().toISOString().replace(/[:.]/g, '-') +
+        '.md'
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -610,7 +691,11 @@ function Studio({
                 {reviewer &&
                   !!w.analysis?.findings.length &&
                   (w.approved ? (
-                    <button disabled={busy} className="btn primary" onClick={exportBrief}>
+                    <button
+                      disabled={busy || !!blockers.length}
+                      className="btn primary"
+                      onClick={exportBrief}
+                    >
                       <Download size={15} />
                       Export brief
                     </button>
@@ -630,6 +715,14 @@ function Studio({
             )}
           </header>
           <ErrorText message={error} />
+          {tab !== 'evidence' && savedId && (
+            <EvidenceSaveNotice
+              data={data}
+              index={index}
+              savedId={savedId}
+              openDecision={(d) => setDecisionId(d.id)}
+            />
+          )}
           {w.analysisError && tab !== 'brief' && <ErrorText message={w.analysisError} />}
           {tab === 'brief' && !!stale.length && (
             <div className="warning">
@@ -643,6 +736,22 @@ function Studio({
               </button>
             </div>
           )}
+          {tab === 'brief' && reviewer && !!w.analysis?.findings.length && !!blockers.length && (
+            <div className="warning">
+              <LockKeyhole size={16} />
+              <span>
+                In-app review only. Download restricted by {blockers.map((s) => s.name).join(', ')}.{' '}
+                {owner
+                  ? 'Policy changes require a new review.'
+                  : 'Contact your studio owner about permissions.'}
+              </span>
+              {owner && (
+                <button className="text-action" onClick={() => navigate('sources', {}, blockers[0].id)}>
+                  Review policy
+                </button>
+              )}
+            </div>
+          )}
           {tab === 'brief' && w.approved && (
             <div className="approved">
               <CheckCircle2 size={15} /> Approved by {w.approved.by} · {formatDate(w.approved.at, true, true)}
@@ -653,13 +762,11 @@ function Studio({
               data={data}
               index={index}
               view={openView}
-              openInbox={(product) => {
-                navigate('evidence')
-                setFilter({ product })
-              }}
+              openInbox={(product) => navigate('evidence', { product })}
+              review={() => navigate('evidence', { tone: 'review' })}
               add={add}
               openFinding={openFinding}
-              openWatch={() => navigate('watchlist')}
+              openWatch={(edit) => navigate('watchlist', {}, edit && analyst ? 'project' : undefined)}
             />
           )}
           {tab === 'evidence' && (
@@ -667,7 +774,13 @@ function Studio({
               data={data}
               index={index}
               filter={filter}
-              setFilter={setFilter}
+              savedId={savedId}
+              openDecision={(d) => setDecisionId(d.id)}
+              setFilter={(next) => {
+                setSavedId('')
+                setFilter(next)
+                writeRoute('evidence', w.id, next, true)
+              }}
               view={openView}
               add={add}
             />
@@ -676,7 +789,18 @@ function Studio({
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('brief')} />
           )}
           {(tab === 'watchlist' || tab === 'sources' || tab === 'settings') && (
-            <Control key={tab} tab={tab} data={data} act={act} busy={busy} />
+            <Control
+              key={tab}
+              tab={tab}
+              data={data}
+              act={act}
+              busy={busy}
+              target={controlTarget}
+              importNotes={() => {
+                navigate('evidence')
+                setEditor({ mode: 'new' })
+              }}
+            />
           )}
         </div>
       </main>
@@ -764,13 +888,19 @@ function Studio({
           <div className="stack">
             <p>
               This records your review of {formatCount(w.analysis?.findings.length ?? 0, 'finding')} and the
-              current evidence. Verify citations and counterpoints first. New evidence requires another
+              current evidence. Verify citations and positive experiences first. New evidence requires another
               review.
             </p>
             <p className="muted">
-              {w.demo
-                ? 'Exports are marked as fictional samples.'
-                : 'Export requires permission from every source in the brief.'}
+              {blockers.length
+                ? 'In-app approval only. Download restricted by ' +
+                  blockers.map((s) => s.name).join(', ') +
+                  '.'
+                : 'Download includes all ' +
+                  formatCount(w.analysis?.findings.length ?? 0, 'finding') +
+                  ' with selected quotes.' +
+                  (w.demo ? ' Fictional sample.' : '')}
+              {gap && ' ' + gap}
             </p>
             <ErrorText message={dialogError} />
             <div className="form-actions">
@@ -819,7 +949,16 @@ function Studio({
         </Modal>
       )}
       {decision && (
-        <DecisionDetail {...shared} decision={decision} close={() => setDecisionId('')} view={openView} />
+        <DecisionDetail
+          {...shared}
+          decision={decision}
+          reviewFinding={(f) => {
+            setDecisionId('')
+            openFinding(f)
+          }}
+          close={() => setDecisionId('')}
+          view={openView}
+        />
       )}
       {finding && !logging && (
         <FindingDialog
@@ -851,6 +990,7 @@ function Studio({
         <EvidenceEditor
           {...shared}
           editor={editor}
+          saved={setSavedId}
           close={() => {
             setEditor(undefined)
             if (editor.mode !== 'new') {

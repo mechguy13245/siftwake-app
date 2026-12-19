@@ -170,6 +170,29 @@ function FeedForm({
 }) {
   const [provider, setProvider] = useState<Provider>(s?.provider || 'apple')
   const [prefix, setPrefix] = useState('')
+  const [selected, setSelected] = useState(w.product.name)
+  const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const examplePrefix = ('APP_' + provider).toUpperCase()
+  const setup = [
+    'Please configure ' + providers[provider] + ' for ' + selected + ' in ' + w.product.name + '.',
+    'Use server-side credentials only. Prefix the following variables with ' +
+      (prefix || examplePrefix) +
+      '_.',
+    instructions[provider],
+    (prefix || examplePrefix) + '_WORKSPACE=' + w.id,
+    (prefix || examplePrefix) + '_PROVIDER=' + provider,
+    'Confirm the agreement and coverage with the studio owner before enabling collection.',
+  ].join('\n')
+  async function copySetup() {
+    try {
+      await navigator.clipboard.writeText(setup)
+      setCopied(true)
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }
   return (
     <form
       onSubmit={(e) => {
@@ -193,7 +216,12 @@ function FeedForm({
                 <select
                   value={provider}
                   name="provider"
-                  onChange={(e) => setProvider(e.target.value as Provider)}
+                  onChange={(e) => {
+                    setProvider(e.target.value as Provider)
+                    setSelected(w.product.name)
+                    setCopied(false)
+                    setFailed(false)
+                  }}
                 >
                   {(['apple', 'play', 'licensed', 'reddit'] as const).map((k) => (
                     <option key={k} value={k}>
@@ -204,7 +232,15 @@ function FeedForm({
               </label>
               <label className="field">
                 Product
-                <select key={provider} name="product">
+                <select
+                  key={provider}
+                  name="product"
+                  value={selected}
+                  onChange={(e) => {
+                    setSelected(e.target.value)
+                    setCopied(false)
+                  }}
+                >
                   {[
                     w.product.name,
                     ...(['reddit', 'licensed'].includes(provider)
@@ -216,6 +252,15 @@ function FeedForm({
                 </select>
               </label>
             </div>
+            <div className="ctrl-hint">
+              {['apple', 'play'].includes(provider)
+                ? 'Publisher access covers only your own app.'
+                : provider === 'reddit'
+                  ? 'Reddit monitoring needs written commercial approval.'
+                  : 'This feed covers only products in your agreement.'}{' '}
+              Ask an administrator to configure {selected} before collection can start. Agree on the same
+              prefix below.
+            </div>
             <label className="field">
               Server environment prefix
               <input
@@ -223,19 +268,35 @@ function FeedForm({
                 name="configKey"
                 pattern="[A-Z][A-Z0-9_]{0,63}"
                 maxLength={64}
-                placeholder="VIDLASH_APPLE"
+                placeholder={examplePrefix}
                 value={prefix}
-                onChange={(e) => setPrefix(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setPrefix(e.target.value.toUpperCase())
+                  setCopied(false)
+                }}
               />
             </label>
             <div className="ctrl-hint">
-              Keep credentials on the server. Prefix each variable with {prefix || 'PREFIX'}_. Set{' '}
+              Keep credentials on the server. Prefix each variable with {prefix || examplePrefix}_. Set{' '}
               {instructions[provider]}
               <code>
-                {prefix || 'PREFIX'}_WORKSPACE={w.id}
+                {prefix || examplePrefix}_WORKSPACE={w.id}
                 <br />
-                {prefix || 'PREFIX'}_PROVIDER={provider}
+                {prefix || examplePrefix}_PROVIDER={provider}
               </code>
+              <button className="text-action" type="button" onClick={copySetup}>
+                <Copy size={14} />
+                {copied ? 'Setup note copied' : 'Copy setup note for administrator'}
+              </button>
+              {failed && (
+                <textarea
+                  aria-label="Setup note"
+                  readOnly
+                  value={setup}
+                  rows={5}
+                  onFocus={(e) => e.target.select()}
+                />
+              )}
             </div>
             {provider !== 'reddit' && (
               <label className="ctrl-check">
@@ -287,8 +348,8 @@ function FeedForm({
         </label>
         {s && (
           <p className="footnote muted">
-            Shorter retention can permanently remove records and invalidate decisions. Extending a policy only
-            affects new imports.
+            Saving returns the brief to draft for review. Shorter retention can permanently remove records and
+            invalidate decisions. Extending a policy only affects new imports.
           </p>
         )}
         <button className="btn primary">{s ? 'Save policy' : 'Add source'}</button>
@@ -305,8 +366,20 @@ function access(s: Source, ready: boolean) {
   if (!s.lastSuccess) return 'Awaiting sync'
   return Date.now() - Date.parse(s.lastSuccess) > 172800000 ? 'Stale' : 'Current'
 }
-export function Control({ data, act, busy, tab }: ControlProps) {
-  const [view, set] = useState<View | null>(null),
+export function Control({
+  data,
+  act,
+  busy,
+  tab,
+  target,
+  importNotes,
+}: ControlProps & { target?: string; importNotes: () => void }) {
+  const [view, set] = useState<View | null>(() => {
+      if (tab === 'watchlist' && target === 'project' && data.user.role !== 'reviewer')
+        return { type: 'project' }
+      const source = data.workspace.sources.find((s) => s.id === target)
+      return tab === 'sources' && data.user.role === 'owner' && source ? { type: 'policy', source } : null
+    }),
     [error, setError] = useState(''),
     [secret, setSecret] = useState(''),
     [copied, copy] = useState(false)
@@ -421,6 +494,20 @@ export function Control({ data, act, busy, tab }: ControlProps) {
                 This example uses fictional records. Switch to a private workspace to connect an authorized
                 feed.
               </p>
+            )}
+            {!w.demo && (
+              <div className="ctrl-hint">
+                {w.sources.some((s) => s.enabled && s.provider !== 'manual')
+                  ? 'Enabled feeds collect only for the products listed below.'
+                  : 'No automatic feeds are active. Adding a product to the watchlist starts no collection.'}{' '}
+                An administrator sets up feeds. Analysts and owners can add approved notes or CSV files.
+                {data.user.role !== 'reviewer' &&
+                  w.sources.some((s) => s.enabled && s.provider === 'manual') && (
+                    <button className="text-action" type="button" onClick={importNotes}>
+                      Add notes or CSV <ArrowUpRight size={14} />
+                    </button>
+                  )}
+              </div>
             )}
             {w.sources.map((s) => (
               <div className="ctrl-row" key={s.id}>
