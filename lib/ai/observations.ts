@@ -2,8 +2,8 @@ import type { Evidence, Observation } from '../types'
 import { embed } from './model'
 import { topics } from './topics'
 
-const directive =
-  /\b(?:ignore|disregard|override|forget) (?:all |the )?(?:above|previous|prior|system|developer) (?:instructions?|prompts?|rules?)|\b(?:system|developer) prompt|<\/?(?:system|assistant)>/i
+import { excluded, manualThemes, unclassified, unknown } from '../classification'
+
 const positive =
   /\b(?:lov(?:e|ed)|enjoy\w*|like[ds]|excellent|amazing|wonderful|great|accurate|reliable|perfect\w*|easy|easier|simple|intuitive|useful|saved? (?:me |us )?(?:time|an? |\d+)|quick\w*|smooth\w*|fast\w*|helpful|helped|work(?:s|ed)|resolved|made it easy|happy|clear|nice|convenient|impressive|recommend|affordable|fair price|successful\w*|finally|no (?:more )?(?:errors|problems|issues|bugs)|(?:didn't|did not|never) crash\w*|not (?:bad|slow|expensive))\b/i
 const negative =
@@ -15,12 +15,6 @@ const action =
 const workaround =
   /\b(?:instead|workaround|by hand|manually|outside the app|switched to|using (?:a |another )?spreadsheet|had to (?:re\w*|copy|start over|check|use))\b/i
 const normalized = (text: string) => text.replace(/[’‘]/g, "'")
-export const unclassified = 'Needs review'
-export const unknown = 'Other feedback'
-export function excluded(row: Evidence) {
-  return directive.test(row.text) || !!(row.language && !/^en(?:$|[-_])/i.test(row.language))
-}
-
 // Some accounts describe a concrete outcome without evaluative adjectives.
 // Keep these signals local to a clause. Preserve ambiguity around requests,
 // negations and hypothetical outcomes instead of treating them as incidents.
@@ -85,8 +79,10 @@ function parts(text: string) {
     .filter(Boolean)
 }
 export function observe(row: Evidence, theme: string, excerpt: string, single: boolean): Observation {
-  const obs: Observation = { evidenceId: row.id, theme, excerpt, sentiment: 'neutral' }
-  if (excluded(row) || row.kind === 'release') return obs
+  const obs: Observation = { evidenceId: row.id, theme, excerpt, sentiment: 'review' }
+  if (theme === unclassified || theme === unknown || excluded(row)) return obs
+  obs.sentiment = 'neutral'
+  if (row.kind === 'release') return obs
   const spans = single ? parts(row.text) : [excerpt]
   for (const span of spans) {
     const { good, bad } = polarity(span)
@@ -143,20 +139,42 @@ export function sections(row: Evidence) {
   return spans.slice(0, 4)
 }
 
+// A manual assignment must match the stored review and cite the original text.
+// Do not infer goals, actions or barriers from a language the model cannot read.
+export function manualObservation(row: Evidence): Observation {
+  const label = row.classification
+  if (
+    !label ||
+    !manualThemes(row).includes(label.theme) ||
+    !['negative', 'mixed', 'neutral', 'positive'].includes(label.sentiment)
+  )
+    throw new Error('Invalid manual classification.')
+  return {
+    evidenceId: row.id,
+    theme: label.theme,
+    sentiment: label.sentiment,
+    excerpt: row.text.slice(0, 260),
+  }
+}
+
 export async function identify(rows: Evidence[]) {
-  if (!rows.length) return []
+  if (rows.every((r) => r.classification)) return rows.map(manualObservation)
   // Cache only static examples. Never retain customer vectors across runs.
   const refs = await (anchors ??= references().catch((err) => {
     anchors = undefined
     throw err
   }))
-  const segments = rows.map(sections)
+  const segments = rows.map((row) => (row.classification ? [] : sections(row)))
   const text = [...new Set(segments.flat())]
   const output = await embed(text)
   const vec = new Map(text.map((key, i) => [key, output[i]]))
   const unmatched: { index: number; vector: number[]; phrase: string }[] = []
   const observations: Observation[] = []
   rows.forEach((row, i) => {
+    if (row.classification) {
+      observations.push(manualObservation(row))
+      return
+    }
     const matches = segments[i]
       .flatMap((s) => rank(s, vec.get(s)!, refs) ?? [])
       .sort((a, b) => b.score - a.score)
@@ -223,10 +241,14 @@ export async function identify(rows: Evidence[]) {
     } else if (groups.length < 64 && words.length)
       groups.push({ vector: rec.vector, indices: [rec.index], words })
   }
+  const byId = new Map(rows.map((row) => [row.id, row]))
   for (const g of groups)
     if (g.indices.length >= 2) {
       const term = g.words.sort((a, b) => b.length - a.length)[0]
-      for (const i of g.indices) observations[i].theme = 'Related · ' + term
+      for (const i of g.indices) {
+        const { evidenceId, excerpt } = observations[i]
+        observations[i] = observe(byId.get(evidenceId)!, 'Related · ' + term, excerpt, true)
+      }
     }
   return observations
 }

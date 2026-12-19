@@ -1,0 +1,41 @@
+.tone-review {
+  color: #5e3d91;
+  background: #f0e8fb;
+}
+.fill-review {
+  background: #9169bd;
+}
+.evidence-notice,
+.review-notice {
+  background: #f4f6ed;
+  font-size: 13px;
+  display: grid;
+  gap: 7px;
+  padding: 13px 16px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.evidence-notice {
+  margin: 0 20px 14px;
+}
+.evidence-notice .text-action,
+.review-notice .text-action {
+  justify-self: start;
+  text-align: left;
+}
+.review-notice {
+  background: #f7f4fb;
+}
+.review-notice.invalidates {
+  background: #fff2e9;
+}
+.csv-example {
+  font-size: 12px;
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  background: #f6f6f2;
+  border-radius: 7px;
+  margin: 6px 0;
+  user-select: all;
+}

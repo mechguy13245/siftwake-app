@@ -20,11 +20,11 @@ export function organize(w: Workspace) {
     return Array.from(new Set(ids)).flatMap((id) => rows.get(id) ?? [])
   }
   function tally(entries: Evidence[], theme?: string) {
-    const counts = { negative: 0, mixed: 0, neutral: 0, positive: 0, unclassified: 0 }
+    const counts = { negative: 0, mixed: 0, neutral: 0, positive: 0, review: 0, unclassified: 0 }
     for (const entry of entries) counts[tone(entry.id, theme) ?? 'unclassified']++
     return counts
   }
   return { rows, observations, tone, getRows, tally }
 }
 export type Index = ReturnType<typeof organize>
-export const chartTones = [...sentiments, 'unclassified' as const]
+export const chartTones = [...sentiments, 'review' as const, 'unclassified' as const]

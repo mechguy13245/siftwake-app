@@ -16,7 +16,11 @@ import {
   Download,
   OctagonAlert,
 } from 'lucide-react'
-import type { Snapshot, Evidence, Kind, RecordInput, Act, Run } from '../lib/types'
+import type { Snapshot, Evidence, Kind, RecordInput, Act, Run, Decision } from '../lib/types'
+import { contextOnly, manualThemes } from '../lib/classification'
+import { evidenceImpact } from '../lib/decisions'
+import { CountryField } from './CountryField'
+import './evidence.css'
 import type { Index } from './analysisView'
 import {
   Badge,
@@ -35,7 +39,7 @@ import {
 
 export type EvidenceProps = { data: Snapshot; index: Index; busy: boolean; act: Act }
 export type Filter = { product?: string; kind?: Kind; tone?: string; source?: string; search?: string }
-export type Editor = { mode: 'new' } | { mode: 'edit' | 'delete'; entry: Evidence }
+export type Editor = { mode: 'new' } | { mode: 'edit' | 'delete' | 'classify'; entry: Evidence }
 
 function toneChip(index: Index, id: string, theme?: string) {
   const tone = index.tone(id, theme)
@@ -56,6 +60,8 @@ export function EvidenceDetails({
   const w = data.workspace,
     source = w.sources.find((s) => s.id === entry.sourceId)
   const canWrite = data.user.role !== 'reviewer' && openEditor
+  const tone = index.tone(entry.id)
+  const flagged = tone === 'review'
   return (
     <article className="evidence-detail">
       <div className="section-row">
@@ -92,33 +98,58 @@ export function EvidenceDetails({
       <WebLink url={entry.url}>
         View source <ArrowUpRight size={14} />
       </WebLink>
-      {index.observations.get(entry.id)?.map((o, i) => (
-        <section className="coding" key={i}>
-          <div className="row">
-            <b>{o.theme}</b>
-            <Chip label={toneLabels[o.sentiment]} tone={o.sentiment} />
-          </div>
-          <dl className="pairs">
-            {(
-              [
-                ['Goal', o.goal],
-                ['Barrier', o.barrier],
-                ['Benefit', o.benefit],
-                ['Workaround', o.workaround],
-                [entry.kind === 'event' ? 'Observed action' : 'Reported action', o.action],
-              ] as const
-            ).map(
-              ([k, v]) =>
-                v && (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ),
-            )}
-          </dl>
-        </section>
-      ))}
+      {flagged && (
+        <div className="review-notice">
+          <p>
+            {manualThemes(entry).length === 1
+              ? 'This text contains instructions. It can only be kept as context.'
+              : entry.language && !/^en(?:$|[-_])/i.test(entry.language)
+                ? 'Automatic analysis covers English only. This record needs a manual review.'
+                : 'No topic matched this record. It needs a manual review.'}
+          </p>
+          {!canWrite && <p>An owner or analyst can classify this record.</p>}
+        </div>
+      )}
+      {entry.classification && (
+        <span className="details-meta">
+          Classified by {entry.classification.by} · {formatDate(entry.classification.at, true, true)}
+        </span>
+      )}
+      {canWrite && (flagged || (tone && entry.classification)) && (
+        <div>
+          <button className="btn small primary" onClick={() => openEditor({ mode: 'classify', entry })}>
+            {flagged ? 'Classify record' : 'Edit classification'}
+          </button>
+        </div>
+      )}
+      {!flagged &&
+        index.observations.get(entry.id)?.map((o, i) => (
+          <section className="coding" key={i}>
+            <div className="row">
+              <b>{o.theme}</b>
+              <Chip label={toneLabels[o.sentiment]} tone={o.sentiment} />
+            </div>
+            <dl className="pairs">
+              {(
+                [
+                  ['Goal', o.goal],
+                  ['Barrier', o.barrier],
+                  ['Benefit', o.benefit],
+                  ['Workaround', o.workaround],
+                  [entry.kind === 'event' ? 'Observed action' : 'Reported action', o.action],
+                ] as const
+              ).map(
+                ([k, v]) =>
+                  v && (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+          </section>
+        ))}
       <div className="details-meta">
         Revision {entry.revision} · Imported {formatDate(entry.importedAt)} · Expires{' '}
         {formatDate(entry.expiresAt)}
@@ -139,6 +170,8 @@ export function EvidenceDetails({
   )
 }
 
+const pageSize = 30
+
 export function EvidenceList({
   entries,
   index,
@@ -150,11 +183,18 @@ export function EvidenceList({
   index: Index
   view: (entry: Evidence) => void
 }) {
-  const [visible, setVisible] = useState(30)
+  const [visible, setVisible] = useState(pageSize)
   return (
     <div className="records">
       {entries.slice(0, visible).map((e) => {
-        const topics = [...new Set(index.observations.get(e.id)?.map((o) => o.theme))]
+        const topics = [
+          ...new Set(
+            index.observations
+              .get(e.id)
+              ?.filter((o) => o.sentiment !== 'review')
+              .map((o) => o.theme),
+          ),
+        ]
         return (
           <button className="record" key={e.id} onClick={() => view(e)}>
             <Badge name={e.product} />
@@ -176,10 +216,52 @@ export function EvidenceList({
         )
       })}
       {entries.length > visible && (
-        <button className="btn more" onClick={() => setVisible((n) => n + 30)}>
-          Show {Math.min(30, entries.length - visible)} more <ChevronDown size={15} />
+        <button className="btn more" onClick={() => setVisible((n) => n + pageSize)}>
+          Show {Math.min(pageSize, entries.length - visible)} more <ChevronDown size={15} />
         </button>
       )}
+    </div>
+  )
+}
+
+export function EvidenceSaveNotice({
+  data,
+  index,
+  savedId,
+  entries,
+  view,
+  openDecision,
+}: {
+  data: Snapshot
+  index: Index
+  savedId?: string
+  entries?: Evidence[]
+  view?: (entry: Evidence) => void
+  openDecision?: (decision: Decision) => void
+}) {
+  const saved = savedId ? index.rows.get(savedId) : undefined
+  if (!saved) return null
+  const outside = entries && view && !entries.slice(0, pageSize).includes(saved)
+  const impacted = data.workspace.decisions.filter((d) =>
+    d.evidenceChanges?.some((c) => c.evidenceId === saved.id && c.revision === saved.revision),
+  )
+  if (!outside && (!openDecision || !impacted.length)) return null
+  return (
+    <div className="evidence-notice" aria-live="polite">
+      {outside && (
+        <div className="row">
+          <b>Saved outside this view</b>
+          <button className="text-action" onClick={() => view(saved)}>
+            View record
+          </button>
+        </div>
+      )}
+      {openDecision &&
+        impacted.map((d) => (
+          <button key={d.id} className="text-action" onClick={() => openDecision(d)}>
+            Review decision · {d.title} <ArrowUpRight size={14} />
+          </button>
+        ))}
     </div>
   )
 }
@@ -191,6 +273,8 @@ export function Inbox({
   setFilter,
   view,
   add,
+  savedId,
+  openDecision,
 }: {
   data: Snapshot
   index: Index
@@ -198,6 +282,8 @@ export function Inbox({
   setFilter: (f: Filter) => void
   view: (entry: Evidence) => void
   add: () => void
+  savedId?: string
+  openDecision?: (decision: Decision) => void
 }) {
   const w = data.workspace
   // A removed option must not keep filtering the list when the select shows “All”.
@@ -222,6 +308,7 @@ export function Inbox({
               e.country,
               e.language,
               e.version,
+              index.tone(e.id) === 'review' ? 'Needs review Manual review' : '',
               ...(index.observations.get(e.id) ?? []).map((o) => o.theme),
             ]
               .join(' ')
@@ -242,7 +329,11 @@ export function Inbox({
     [
       'tone',
       'All sentiment',
-      [...sentiments.map((s) => [s, toneLabels[s]]), ['unclassified', 'Unclassified']],
+      [
+        ['review', toneLabels.review],
+        ...sentiments.map((s) => [s, toneLabels[s]]),
+        ['unclassified', 'Unclassified'],
+      ],
     ],
     ['source', 'All sources', w.sources.map((s) => [s.id, s.name])],
   ] as const
@@ -295,6 +386,14 @@ export function Inbox({
           </select>
         ))}
       </div>
+      <EvidenceSaveNotice
+        data={data}
+        index={index}
+        savedId={savedId}
+        entries={entries}
+        view={view}
+        openDecision={openDecision}
+      />
       <div className="list-summary">
         <span aria-live="polite">{formatCount(entries.length, 'record')} · Newest first</span>
         {Object.values(filter).some(Boolean) && (
@@ -316,17 +415,128 @@ export function Inbox({
   )
 }
 
+function ClassificationFields({ entry }: { entry: Evidence }) {
+  return (
+    <>
+      <blockquote>{entry.text}</blockquote>
+      <label className="field">
+        Topic
+        <select name="theme" data-first required defaultValue={entry.classification?.theme ?? ''}>
+          <option value="" disabled>
+            Choose a topic
+          </option>
+          {manualThemes(entry).map((name) => (
+            <option value={name} key={name}>
+              {name === contextOnly ? 'No matching topic · keep as context' : name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        Sentiment
+        <select name="sentiment" required defaultValue={entry.classification?.sentiment ?? ''}>
+          <option value="" disabled>
+            Choose sentiment
+          </option>
+          {sentiments.map((tone) => (
+            <option value={tone} key={tone}>
+              {toneLabels[tone]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted footnote">
+        This saves your classification and updates the brief. Records kept as context stay out of findings.
+      </p>
+    </>
+  )
+}
+
+function EditImpact({
+  data,
+  original,
+  classifying,
+  impact,
+}: {
+  data: Snapshot
+  original: Evidence
+  classifying: boolean
+  impact?: ReturnType<typeof evidenceImpact>
+}) {
+  const w = data.workspace
+  const clearsClassification =
+    original.classification && !classifying && (impact?.invalidates || impact?.fields.includes('Language'))
+  const affected = w.decisions.filter((d) => d.evidenceIds.includes(original.id))
+  if (!affected.length && !w.approved && !clearsClassification) return null
+  return (
+    <div className={'review-notice' + (impact?.invalidates ? ' invalidates' : '')} aria-live="polite">
+      {affected.length > 0 && (
+        <>
+          <b>{formatCount(affected.length, 'decision')} citing this record</b>
+          {affected.map((d) => (
+            <details key={d.id} className="extra">
+              <summary>
+                {d.title} · {formatDate(d.createdAt)}
+              </summary>
+              <p>
+                {d.owner || d.reviewer} · {d.action}
+              </p>
+              {d.notes && <p>{d.notes}</p>}
+            </details>
+          ))}
+          {impact?.fields.length ? <p>Changed · {impact.fields.join(', ')}</p> : null}
+          {impact?.invalidates ? (
+            <strong>
+              Saving invalidates these decisions and removes their details, including reasons and outcomes.
+            </strong>
+          ) : (
+            <p>
+              {classifying
+                ? 'Changing this classification preserves decision history and flags it for review.'
+                : 'Changing the version or other details preserves decision history and flags it for review.'}
+            </p>
+          )}
+        </>
+      )}
+      {clearsClassification && <p>Saving clears the manual classification.</p>}
+      {w.approved && <p>Saving changes returns the approved brief to draft.</p>}
+    </div>
+  )
+}
+
+function readRecord(form: FormData, original?: Evidence): RecordInput {
+  const get = (key: string) => String(form.get(key) ?? '').trim()
+  const date = get('date')
+  const kind = get('kind') as Kind
+  return {
+    product: get('product'),
+    kind,
+    date: original?.date.slice(0, 10) === date ? original.date : date,
+    text: get('text'),
+    country: get('country').toUpperCase() || undefined,
+    language: get('language') || undefined,
+    version: get('version') || undefined,
+    url: get('url') || undefined,
+    externalId: original?.externalId,
+    ...(kind === 'event'
+      ? { numerator: Number(get('numerator')), denominator: Number(get('denominator')) }
+      : { rating: get('rating') ? Number(get('rating')) : undefined }),
+  }
+}
+
 export function EvidenceEditor({
   editor,
   data,
   busy,
   act,
   close,
-}: { editor: Editor; close: () => void } & EvidenceProps) {
+  saved,
+}: { editor: Editor; close: () => void; saved?: (id: string) => void } & EvidenceProps) {
   const w = data.workspace
   const original = editor.mode === 'new' ? undefined : editor.entry
   const [method, setMethod] = useState<'note' | 'csv'>('note')
   const [kind, setKind] = useState<Kind>(original?.kind ?? 'interview')
+  const [impact, setImpact] = useState<ReturnType<typeof evidenceImpact>>()
   const [draft, setDraft] = useState<Record<string, string>>({})
   // Snapshot the uncontrolled controls before switching modes unmounts them.
   function rememberDraft(form: HTMLFormElement) {
@@ -358,14 +568,24 @@ export function EvidenceEditor({
   const canSubmit = (w.demo || auth) && !(method === 'csv' && fileError)
   const adding = editor.mode === 'new'
   const removing = editor.mode === 'delete'
+  const classifying = editor.mode === 'classify'
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
-    const get = (key: string) => String(form.get(key) ?? '').trim()
     setError('')
     try {
       if (removing) {
         await act('delete', { id: original?.id })
+        close()
+        return
+      }
+      if (classifying) {
+        const { savedId } = await act('classify', {
+          id: original?.id,
+          theme: form.get('theme'),
+          sentiment: form.get('sentiment'),
+        })
+        if (savedId) saved?.(savedId)
         close()
         return
       }
@@ -376,24 +596,11 @@ export function EvidenceEditor({
         else close()
         return
       }
-      const date = get('date')
-      const record: RecordInput = {
-        product: get('product'),
-        kind,
-        date: original?.date.slice(0, 10) === date ? original.date : date,
-        text: get('text'),
-        country: get('country').toUpperCase() || undefined,
-        language: get('language') || undefined,
-        version: get('version') || undefined,
-        url: get('url') || undefined,
-        externalId: original?.externalId,
-        ...(kind === 'event'
-          ? { numerator: Number(get('numerator')), denominator: Number(get('denominator')) }
-          : { rating: get('rating') ? Number(get('rating')) : undefined }),
-      }
+      const record = readRecord(form, original)
       if (kind === 'event' && Number(record.numerator) > Number(record.denominator))
         throw Error('The event count cannot exceed the total.')
-      await act(adding ? 'note' : 'edit', { id: original?.id, record, consent: true })
+      const { savedId } = await act(adding ? 'note' : 'edit', { id: original?.id, record, consent: true })
+      if (savedId) saved?.(savedId)
       close()
     } catch (e) {
       setError((e as Error).message)
@@ -402,7 +609,15 @@ export function EvidenceEditor({
   return (
     <Modal
       title={
-        result ? 'Import report' : adding ? 'Add evidence' : removing ? 'Delete evidence?' : 'Edit evidence'
+        result
+          ? 'Import report'
+          : adding
+            ? 'Add evidence'
+            : removing
+              ? 'Delete evidence?'
+              : classifying
+                ? 'Classify record'
+                : 'Edit evidence'
       }
       overline={w.demo ? 'Sample workspace' : w.product.name}
       close={close}
@@ -421,7 +636,8 @@ export function EvidenceEditor({
             </b>
           </div>
           <p>
-            {result.accepted} accepted · {result.updated} updated · {result.duplicates} duplicates
+            {result.accepted} accepted · {result.updated} updated · {result.duplicates} duplicates ·{' '}
+            <strong>{w.evidence.length} total</strong> in workspace
           </p>
           {result.market && (
             <div className="muted">
@@ -454,7 +670,14 @@ export function EvidenceEditor({
           </div>
         </div>
       ) : (
-        <form onSubmit={submit}>
+        <form
+          onSubmit={submit}
+          onChange={(e) => {
+            if (original && editor.mode === 'edit') {
+              setImpact(evidenceImpact(original, readRecord(new FormData(e.currentTarget), original)))
+            }
+          }}
+        >
           <fieldset disabled={busy || reading} className="stack">
             {removing ? (
               <>
@@ -464,6 +687,8 @@ export function EvidenceEditor({
                 </p>
                 <blockquote>{original?.text}</blockquote>
               </>
+            ) : classifying && original ? (
+              <ClassificationFields entry={original} />
             ) : (
               <>
                 {adding && (
@@ -495,6 +720,11 @@ export function EvidenceEditor({
                     </button>
                   </div>
                 )}
+                <p className="muted footnote">
+                  Automatic analysis covers English only.{' '}
+                  {method === 'csv' ? 'Set the language column' : 'Enter a language code below'} (e.g. es for
+                  Spanish) to flag other languages for manual review.
+                </p>
                 {method === 'note' ? (
                   <>
                     <div className="form-grid">
@@ -585,16 +815,10 @@ export function EvidenceEditor({
                           defaultValue={draft.date ?? original?.date.slice(0, 10) ?? iso()}
                         />
                       </label>
-                      <label className="field">
-                        Country code
-                        <input
-                          name="country"
-                          pattern="[A-Za-z]{2,3}"
-                          maxLength={3}
-                          placeholder="Unknown"
-                          defaultValue={draft.country ?? (original ? original.country : w.product.country)}
-                        />
-                      </label>
+                      <CountryField
+                        required={false}
+                        defaultValue={draft.country ?? (original ? original.country : w.product.country)}
+                      />
                     </div>
                     <details className="extra">
                       <summary>Source details</summary>
@@ -661,6 +885,31 @@ export function EvidenceEditor({
                         <Download size={15} /> Template
                       </a>
                     </div>
+                    <details className="extra">
+                      <summary>Example CSV row and accepted values</summary>
+                      <p>Example for the template, with a five-star review from your focus market</p>
+                      <code className="csv-example">
+                        {[
+                          '"Quick, easy export"',
+                          '"' + w.product.name.replaceAll('"', '""') + '"',
+                          'review',
+                          iso(),
+                          'sample-1',
+                          w.product.country,
+                          'en',
+                          '1.0',
+                          '5',
+                          '',
+                          '',
+                          '',
+                        ].join(',')}
+                      </code>
+                      <p>Product names · {products.join(' · ')}</p>
+                      <p>
+                        Use YYYY-MM-DD for dates, a two-letter country code and a rating from 1 to 5. Leave
+                        unknown optional fields blank.
+                      </p>
+                    </details>
                     <input
                       hidden
                       type="file"
@@ -737,6 +986,9 @@ export function EvidenceEditor({
                 )}
               </>
             )}
+            {original && !removing && (
+              <EditImpact data={data} original={original} classifying={classifying} impact={impact} />
+            )}
             <ErrorText message={(method === 'csv' && fileError) || error} />
             <div className="form-actions">
               <button className="btn" type="button" onClick={close}>
@@ -745,18 +997,20 @@ export function EvidenceEditor({
               <button
                 type="submit"
                 className={removing ? 'btn destructive' : 'btn primary'}
-                disabled={!removing && (!canSubmit || (method === 'csv' && !csv.trim()))}
+                disabled={!removing && !classifying && (!canSubmit || (method === 'csv' && !csv.trim()))}
               >
                 {busy && <RefreshCw size={14} className="spin" />}
                 {busy
                   ? 'Processing…'
                   : removing
                     ? 'Delete evidence'
-                    : method === 'csv'
-                      ? 'Import CSV'
-                      : adding
-                        ? 'Save evidence'
-                        : 'Save changes'}
+                    : classifying
+                      ? 'Save classification'
+                      : method === 'csv'
+                        ? 'Import CSV'
+                        : adding
+                          ? 'Save evidence'
+                          : 'Save changes'}
               </button>
             </div>
           </fieldset>
