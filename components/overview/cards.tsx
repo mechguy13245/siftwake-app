@@ -2,7 +2,15 @@ import type { ReactNode } from 'react'
 import { Check, ChevronDown, Clock3, Radio } from 'lucide-react'
 import type { DiscoveredCompetitor, Discovery, SiteChange, SiteObservation } from '../../lib/discovery/types'
 import { Badge, formatDate } from '../ui'
-import { SourceLink, checked, domain, kindLabels, observationText, relationshipLabels } from '../research'
+import {
+  SourceLink,
+  checked,
+  domain,
+  kindLabels,
+  nextCheckLabel,
+  observationText,
+  relationshipLabels,
+} from '../research'
 import styles from './cards.module.css'
 
 // Card bodies only: the list or grid that renders a card supplies its border and padding.
@@ -74,18 +82,21 @@ export function CompetitorCard({
             ) : (
               <p className={styles.note}>No citations were saved for this suggestion.</p>
             )}
-            {verification && (
-              <p className={styles.note}>
-                {verification.status === 'directory_match' && verification.source ? (
-                  <>
-                    Website also listed in <SourceLink url={verification.source}>Wikidata</SourceLink>. This
-                    supports the match but does not prove ownership.
-                  </>
-                ) : (
-                  'Suggested website; no unambiguous company-directory match was found.'
-                )}
-              </p>
-            )}
+            {verification &&
+              (verification.status === 'directory_match' && verification.source ? (
+                <>
+                  <p className={styles.note}>
+                    Website also listed in Wikidata. This supports the match but does not prove ownership.
+                  </p>
+                  <div className={styles.links}>
+                    <SourceLink url={verification.source}>Wikidata entry</SourceLink>
+                  </div>
+                </>
+              ) : (
+                <p className={styles.note}>
+                  Suggested website; no unambiguous company-directory match was found.
+                </p>
+              ))}
             <p className={styles.note}>
               {competitor.error
                 ? 'Website check: ' + competitor.error
@@ -188,7 +199,7 @@ export function ChangeCard({ change, expanded = false }: { change: SiteChange; e
 export function Baseline({ discovery }: { discovery: Discovery }) {
   const next = discovery.monitoring
     ? discovery.nextCheck
-      ? 'Next check · ' + checked(discovery.nextCheck)
+      ? 'Next check · ' + nextCheckLabel(discovery.nextCheck)
       : 'Next check is not scheduled'
     : 'Monitoring is paused'
   return (

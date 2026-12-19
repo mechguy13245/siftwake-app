@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, useMemo, useEffect, type FormEvent } from 'react'
+import { useRef, useState, useMemo, useEffect, type FormEvent } from 'react'
 import {
   ArrowUpRight,
   ChevronRight,
@@ -223,6 +223,8 @@ export function EvidenceList({
           ),
         ]
         const Icon = kindIcons[e.kind]
+        const kind = kindNames[e.kind] + (e.country ? ' · ' + e.country : '')
+        const date = shortDate(e.date)
         return (
           <button className="record" key={e.id} onClick={() => view(e)}>
             <span className="record-icon">
@@ -231,21 +233,15 @@ export function EvidenceList({
             <span className="record-main">
               <span className="record-header">
                 <b>{e.product}</b>
-                <span className="record-kind">
-                  {kindNames[e.kind]}
-                  {e.country ? ' · ' + e.country : ''}
-                </span>
+                <span className="record-kind">{kind}</span>
                 {toneChip(index, e.id, theme)}
-                <span className="record-date">{shortDate(e.date)}</span>
+                <span className="record-date">{date}</span>
               </span>
               <span className="record-text">{e.text}</span>
               {!!topics.length && (
                 <span className="record-topics">
-                  {topics.map((t, i) => (
-                    <Fragment key={t}>
-                      {i > 0 && ' '}
-                      <span>{t}</span>
-                    </Fragment>
+                  {topics.map((t) => (
+                    <span key={t}>{t}</span>
                   ))}
                 </span>
               )}
@@ -393,6 +389,7 @@ export function Inbox({
     return (
       <section className="panel">
         <Empty
+          headingLevel={2}
           title="No customer feedback yet"
           body={
             data.user.role === 'reviewer'
@@ -465,6 +462,7 @@ export function Inbox({
         <EvidenceList key={JSON.stringify(filter) + w.revision} entries={entries} index={index} view={view} />
       ) : (
         <Empty
+          headingLevel={2}
           icon={<ListFilter />}
           title="No matching records"
           body="Try another search, or reset the filters above."

@@ -3,30 +3,28 @@ import { ArrowRight, Globe2, Layers3, RefreshCw, Search, Users2 } from 'lucide-r
 import type { DiscoveryDiagnostics } from '../../lib/mastra/discovery'
 import type { Discovery, DiscoveryCoverage, SiteChange, SiteObservation } from '../../lib/discovery/types'
 import { Badge, formatCount, formatDate } from '../ui'
-import { SourceLink, checked, coverageLabels, kindLabels, sameProduct } from '../research'
+import {
+  SourceLink,
+  checked,
+  coverageLabels,
+  domain,
+  humanDates,
+  kindLabels,
+  runExportLabels,
+  runFailureLabels,
+  runOperationLabels,
+  runStageLabels,
+  sameProduct,
+} from '../research'
 import { Baseline, ChangeCard, CompetitorCard, EmptyState, InsightCard } from './cards'
 import styles from './views.module.css'
 
 type Run = DiscoveryDiagnostics
 
-const operationLabels: Record<Run['operation'], string> = {
-  discovery: 'Competitor search',
-  monitoring: 'Website check',
-}
 const outcomeLabels: Record<Run['status'], string> = {
   success: 'Completed',
   partial: 'Partial',
   failed: 'Failed',
-}
-const stageLabels: Record<NonNullable<Run['failureStage']>, string> = {
-  target_read: 'Reading your website',
-  provider_request: 'Web search',
-  report_validation: 'Checking research results',
-  domain_validation: 'Verifying competitor websites',
-  competitor_read: 'Reading competitor pages',
-  monitoring_read: 'Reading monitored pages',
-  change_detection: 'Comparing with the baseline',
-  unknown_stage: 'Unrecorded step',
 }
 const sourceIcons: Record<DiscoveryCoverage['id'], typeof Globe2> = {
   websites: Globe2,
@@ -46,14 +44,15 @@ function duration(ms: number) {
   if (whole < 60) return whole + ' s'
   return Math.floor(whole / 60) + ' min' + (whole % 60 ? ' ' + (whole % 60) + ' s' : '')
 }
+/** Server-written details carry ISO dates; print them the way the rest of the page does. */
 function dayOf(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
-/** Competitor claims first, one product per round, so a short preview spans the landscape. */
-function highlights(observations: SiteObservation[], ownName: string, limit: number) {
+/** Newest vendor claims, competitors before your own product, one product per round. */
+function recentClaims(observations: SiteObservation[], ownName: string, limit: number) {
   const groups = new Map<string, SiteObservation[]>()
-  for (const item of observations) {
+  for (const item of newest(observations, (observation) => observation.observedAt)) {
     const key = item.product.trim().toLowerCase()
     groups.set(key, [...(groups.get(key) ?? []), item])
   }
@@ -153,7 +152,7 @@ export function SummaryView({
   onInsights: () => void
 }) {
   const changes = newest(discovery.changes, (change) => change.detectedAt)
-  const insights = highlights(discovery.observations, discovery.profile.name, 2)
+  const claims = recentClaims(discovery.observations, discovery.profile.name, 2)
   return (
     <div className={styles.summary}>
       <Panel
@@ -206,10 +205,10 @@ export function SummaryView({
             </div>
           )}
         </Panel>
-        {insights.length > 0 && (
+        {claims.length > 0 && (
           <Panel
             id={id + '-insights'}
-            title="Worth a closer look"
+            title="Recent vendor claims"
             action={
               <MoreButton label="View all insights" onClick={onInsights}>
                 View all
@@ -217,7 +216,7 @@ export function SummaryView({
             }
           >
             <div className={styles.rows} data-preview>
-              {insights.map((observation) => (
+              {claims.map((observation) => (
                 <InsightCard key={observation.id} observation={observation} compact />
               ))}
             </div>
@@ -368,7 +367,7 @@ function CheckHistory({ discovery, runs = [], id }: { discovery: Discovery; runs
                   <Icon size={14} />
                 </span>
                 <div className={styles.runMain}>
-                  <strong>{operationLabels[run.operation]}</strong>{' '}
+                  <strong>{runOperationLabels[run.operation]}</strong>{' '}
                   <time dateTime={run.startedAt}>{formatDate(run.startedAt, true, true)}</time>
                 </div>
                 <span className={styles.runDuration}>
@@ -381,13 +380,8 @@ function CheckHistory({ discovery, runs = [], id }: { discovery: Discovery; runs
                 {counted && (
                   <p className={styles.runNote}>
                     {counted}
-                    {run.failureStage && <> · {stageLabels[run.failureStage]}</>}
-                    {run.failureCode && (
-                      <>
-                        {' '}
-                        · <code>{run.failureCode}</code>
-                      </>
-                    )}
+                    {run.failureStage && <> · {runStageLabels[run.failureStage]}</>}
+                    {run.failureCode && <> · {runFailureLabels[run.failureCode]}</>}
                   </p>
                 )}
               </li>
@@ -545,7 +539,7 @@ export function CoverageView({
   onSources?: () => void
   id: string
 }) {
-  const failed = discovery.status === 'failed'
+  const { profile } = discovery
   return (
     <section aria-labelledby={id + '-coverage'}>
       <ViewHeader
@@ -561,24 +555,61 @@ export function CoverageView({
       </ViewHeader>
       {issue && (
         <div className={styles.notice}>
-          <strong>{failed ? 'Latest check needs attention' : 'Some research is unavailable'}</strong>
+          <strong>
+            {profile.error
+              ? 'Your website couldn’t be read in the last check'
+              : discovery.status === 'failed'
+                ? 'Latest check needs attention'
+                : 'Some research is unavailable'}
+          </strong>
+          {profile.error && (
+            <p>
+              {domain(profile.url)}: {humanDates(profile.error)}
+              {profile.checkedAt && ' · Checked ' + checked(profile.checkedAt)}
+            </p>
+          )}
           <p>
-            {discovery.error ||
-              'The results cover sources that responded. Unavailable sources contribute no new observations.'}
+            {discovery.error
+              ? humanDates(discovery.error)
+              : 'The results cover sources that responded. Unavailable sources contribute no new observations.'}
           </p>
           {latestRun && (
             <details className={styles.diagnostics}>
               <summary>Research diagnostics</summary>
-              <p>
-                {latestRun.failureStage ? 'Stage: ' + latestRun.failureStage + '. ' : ''}
-                {latestRun.failureCode ? 'Reason: ' + latestRun.failureCode + '. ' : ''}Trace:{' '}
-                <code>{latestRun.traceId}</code>.{' '}
-                {latestRun.exportState === 'flushed'
-                  ? 'Submitted to Mastra; receipt can be checked with this ID.'
-                  : latestRun.exportState === 'failed'
-                    ? 'Mastra export failed. Diagnostics are saved in this workspace.'
-                    : 'Diagnostics are saved in this workspace; cloud export is not configured.'}
-              </p>
+              <dl className={styles.diagnosticFacts}>
+                <div>
+                  <dt>Latest run</dt>
+                  <dd>
+                    {runOperationLabels[latestRun.operation]} · {checked(latestRun.startedAt)} ·{' '}
+                    {outcomeLabels[latestRun.status]}
+                  </dd>
+                </div>
+                {latestRun.failureStage && (
+                  <div>
+                    <dt>Affected step</dt>
+                    <dd>{runStageLabels[latestRun.failureStage]}</dd>
+                  </div>
+                )}
+                {latestRun.failureCode && (
+                  <div>
+                    <dt>Reason</dt>
+                    <dd>{runFailureLabels[latestRun.failureCode]}</dd>
+                  </div>
+                )}
+              </dl>
+              <details className={styles.diagnostics}>
+                <summary>Technical details</summary>
+                <p>
+                  Trace ID <code>{latestRun.traceId}</code>
+                  {latestRun.failureCode && (
+                    <>
+                      {' '}
+                      · Code <code>{latestRun.failureCode}</code>
+                    </>
+                  )}
+                </p>
+                <p>{runExportLabels[latestRun.exportState]}</p>
+              </details>
             </details>
           )}
         </div>
@@ -597,7 +628,7 @@ export function CoverageView({
                   {coverageLabels[source.status]}
                 </span>
               </div>
-              <p>{source.detail}</p>
+              <p>{humanDates(source.detail)}</p>
               {!!source.links?.length && (
                 <div className={styles.sourceLinks}>
                   {(source.id === 'reddit' || source.id === 'meta') && (

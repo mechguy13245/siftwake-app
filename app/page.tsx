@@ -138,6 +138,9 @@ const successes: Record<string, string> = {
   outcome: 'Outcome recorded',
   approve: 'Brief approved',
 }
+/** Website research actions. Their request can succeed while some pages could not be read. */
+const researchActions = ['discover', 'discoverCreate', 'discoveryRefresh']
+type Notice = { text: string; warning: boolean }
 
 export default function Page() {
   const [data, setData] = useState<Snapshot>()
@@ -146,7 +149,7 @@ export default function Page() {
   const [local, setLocal] = useState(false)
   const [pending, setPending] = useState('')
   const lock = useRef(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<Notice>()
   const opened = useRef('')
   const [tab, setTab] = useState<Tab>('brief')
   useEffect(() => {
@@ -251,10 +254,10 @@ export default function Page() {
     }
   }, [data, loading, problem])
   useEffect(() => {
-    if (notice) {
-      const timer = setTimeout(() => setNotice(''), 4600)
-      return () => clearTimeout(timer)
-    }
+    if (!notice) return
+    // Warnings explain what could not be read, so they stay up longer.
+    const timer = setTimeout(() => setNotice(undefined), notice.warning ? 9000 : 4600)
+    return () => clearTimeout(timer)
   }, [notice])
   function go(next: Tab, filter?: Filter) {
     writeRoute(next, opened.current, filter)
@@ -265,7 +268,7 @@ export default function Page() {
     if (lock.current) throw Error('Wait for the current request to finish.')
     lock.current = true
     setPending(action)
-    setNotice('')
+    setNotice(undefined)
     try {
       const response = await fetch('/api/studio', {
         method: 'POST',
@@ -323,8 +326,14 @@ export default function Page() {
         go('brief')
       if ((action === 'login' || action === 'local') && r.data)
         go(currentTab(), routeFilter(r.data.workspace))
-      if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
-      else if (r.message || successes[action]) setNotice(r.message || successes[action])
+      const site = r.data?.workspace.discovery
+      const incomplete =
+        researchActions.includes(action) &&
+        !!site &&
+        (site.status !== 'ready' || !!site.error || !!site.profile.error)
+      if (r.data?.workspace.analysisError) setNotice({ text: r.data.workspace.analysisError, warning: true })
+      else if (r.message || successes[action])
+        setNotice({ text: r.message || successes[action], warning: incomplete })
       return r
     } catch (e) {
       throw e instanceof TypeError ? Error('Could not reach the studio. Check the connection and retry.') : e
@@ -365,15 +374,25 @@ export default function Page() {
         pending={pending}
       />
       {notice && (
-        <div role="status" className="toast">
-          <CheckCircle2 size={16} />
-          {notice}
-          <button aria-label="Dismiss message" onClick={() => setNotice('')}>
+        <div role="status" className="toast" data-tone={notice.warning ? 'warning' : undefined}>
+          {notice.warning ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+          {notice.text}
+          <button aria-label="Dismiss message" onClick={() => setNotice(undefined)}>
             <X size={15} />
           </button>
         </div>
       )}
     </>
+  )
+}
+
+/** The hidden comma stops assistive tech from reading the label and count as one word. */
+function NavCount({ value }: { value: number }) {
+  return (
+    <span className="nav-count">
+      <span className="sr-only">, </span>
+      {value}
+    </span>
   )
 }
 
@@ -584,15 +603,16 @@ function Studio({
       >
         <Icon size={17} />
         {item.key}
-        {key === 'evidence' && !w.setupRequired && <span className="nav-count">{w.evidence.length}</span>}
+        {key === 'evidence' && !w.setupRequired && <NavCount value={w.evidence.length} />}
         {key === 'watchlist' && !!(w.discovery?.competitors.length ?? w.product.competitors.length) && (
-          <span className="nav-count">{w.discovery?.competitors.length ?? w.product.competitors.length}</span>
+          <NavCount value={w.discovery?.competitors.length ?? w.product.competitors.length} />
         )}
-        {key === 'decisions' && !!w.decisions.length && (
-          <span className="nav-count">{w.decisions.length}</span>
-        )}
+        {key === 'decisions' && !!w.decisions.length && <NavCount value={w.decisions.length} />}
         {key === 'sources' && !!stale.length && (
-          <AlertTriangle aria-label="Coverage issue" size={14} className="warn-icon" />
+          <>
+            <span className="sr-only">, </span>
+            <AlertTriangle aria-label="Coverage issue" size={14} className="warn-icon" />
+          </>
         )}
       </button>
     )

@@ -309,6 +309,7 @@ export function Decisions({
     return (
       <section className="panel">
         <Empty
+          headingLevel={2}
           icon={<BookOpenCheck />}
           title="No decisions recorded"
           body={
@@ -372,6 +373,13 @@ export function Decisions({
           {list.map((d) => {
             const Icon = actionIcons[d.action]
             const steps = stages(d)
+            const meta =
+              decisionActions[d.action] + ' · ' + (themes.get(d.findingId) ?? 'Not in the current brief')
+            const owner = d.owner || d.reviewer
+            const timing = decisionTiming(d)
+            const status = statuses[displayStatus(d)]
+            const updated = !!d.evidenceChanges?.length
+            const corrected = !!d.corrections?.length
             return (
               <button key={d.id} className="decision-row" onClick={() => open(d)}>
                 <span className="decision-leading" data-action={d.action}>
@@ -380,14 +388,14 @@ export function Decisions({
                 <span className="decision-main">
                   <b>{d.title}</b>
                   <span className="decision-meta">
-                    {decisionActions[d.action]} · {themes.get(d.findingId) ?? 'Not in the current brief'}
-                    {!!d.evidenceChanges?.length && <span className="decision-flag">Evidence updated</span>}
-                    {!!d.corrections?.length && <span className="decision-flag">Corrected</span>}
+                    <span>{meta}</span>
+                    {updated && <span className="decision-flag">Evidence updated</span>}
+                    {corrected && <span className="decision-flag">Corrected</span>}
                   </span>
                 </span>
                 <span className="decision-when">
-                  <span className="decision-owner">{d.owner || d.reviewer}</span>
-                  <span className="decision-timing">{decisionTiming(d)}</span>
+                  <span className="decision-owner">{owner}</span>
+                  <span className="decision-timing">{timing}</span>
                 </span>
                 <span className="decision-state">
                   {!!steps.length && (
@@ -401,7 +409,7 @@ export function Decisions({
                       ))}
                     </span>
                   )}
-                  <Chip {...statuses[displayStatus(d)]} />
+                  <Chip {...status} />
                 </span>
                 <ChevronRight size={16} />
               </button>

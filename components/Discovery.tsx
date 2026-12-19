@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import type { Act, Snapshot } from '../lib/types'
 import { ErrorText, formatCount, formatDate, initials } from './ui'
-import { SourceLink, checked, coverageLabels, domain, sourceNames } from './research'
+import { SourceLink, checked, coverageLabels, domain, nextCheckLabel, sourceNames } from './research'
 import { ResearchProgress } from './ResearchProgress'
 import { Metrics } from './overview/Metrics'
 import { CompetitorsView, CoverageView, InsightsView, SummaryView, UpdatesView } from './overview/views'
@@ -60,6 +60,7 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
   const needsRetry = discovery?.status === 'failed' && !discovery.lastDiscovered
   const [panel, setPanel] = useState<'about' | 'settings' | null>(needsRetry ? 'settings' : null)
   const results = useRef<HTMLElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
   const [reveal, setReveal] = useState(0)
   useEffect(() => {
     if (discovery?.url) setUrl(discovery.url)
@@ -71,11 +72,12 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
     const target = results.current
     if (!reveal || !target) return
     target.focus({ preventScroll: true })
-    // Scroll only when results start off screen or under a sticky top bar, e.g. on phones.
+    // When results start off screen or under a sticky top bar (phones), bring the view bar to the
+    // top instead, so the chosen view and its tabs both stay visible.
     const { top } = target.getBoundingClientRect()
     const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
     if (top < covered || top > window.innerHeight * 0.6)
-      target.scrollIntoView({ block: 'start', behavior: 'instant' })
+      (tabs.current ?? target).scrollIntoView({ block: 'start', behavior: 'instant' })
   }, [reveal])
   const open = (next: View) => {
     setView(next)
@@ -201,8 +203,10 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
 
   const { profile } = discovery
   const locked = busy || needsRetry
-  const issue = !scanning && (!!discovery.error || discovery.status !== 'ready')
+  const ownSite = !scanning && !!profile.error
+  const issue = !scanning && (!!discovery.error || discovery.status !== 'ready' || ownSite)
   const failed = issue && discovery.status === 'failed'
+  const ownSiteNote = 'Your website couldn’t be read in the last check'
   const direct = discovery.competitors.filter((competitor) => competitor.relationship === 'direct').length
   const adjacent = discovery.competitors.length - direct
   const latestChange = discovery.changes.reduce(
@@ -210,11 +214,12 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
     discovery.changes[0]?.detectedAt ?? '',
   )
   const products = new Set(discovery.observations.map((item) => item.product.trim().toLowerCase())).size
-  const views: { id: View; label: string }[] = [
+  // `drop` is a leading word narrow screens hide; the button keeps its full accessible name.
+  const views: { id: View; label: string; drop?: string }[] = [
     { id: 'summary', label: 'Summary' },
     ...(onCompetitors ? [] : [{ id: 'competitors' as const, label: 'Competitors' }]),
     { id: 'updates', label: 'Updates' },
-    { id: 'insights', label: 'Product insights' },
+    { id: 'insights', label: 'Product insights', drop: 'Product ' },
     { id: 'coverage', label: 'Coverage' },
   ]
   const showCompetitors = onCompetitors ?? (() => open('competitors'))
@@ -287,7 +292,7 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
                 <strong>Next check</strong>{' '}
                 {discovery.monitoring
                   ? discovery.nextCheck
-                    ? checked(discovery.nextCheck)
+                    ? nextCheckLabel(discovery.nextCheck)
                     : 'Not scheduled'
                   : 'Paused'}
               </span>
@@ -378,7 +383,11 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
         <div className={styles.alert} role="status">
           <TriangleAlert size={15} aria-hidden />
           <strong>
-            {discovery.lastDiscovered ? 'Website checks could not complete' : 'Research needs another try'}
+            {ownSite
+              ? ownSiteNote
+              : discovery.lastDiscovered
+                ? 'Website checks could not complete'
+                : 'Research needs another try'}
           </strong>
           <button type="button" onClick={() => open('coverage')}>
             View details <ArrowRight size={13} aria-hidden />
@@ -434,7 +443,7 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
         </button>
         {issue && !failed && (
           <p className={styles.limited}>
-            Some research is unavailable
+            {ownSite ? ownSiteNote : 'Some research is unavailable'}
             <button type="button" onClick={() => open('coverage')}>
               View details <ArrowRight size={13} aria-hidden />
             </button>
@@ -442,10 +451,23 @@ function Landscape({ data, act, busy, onSources, onCompetitors }: Props) {
         )}
       </div>
 
-      <div className={styles.tabs} role="group" aria-label="Landscape views">
+      <div className={styles.tabs} ref={tabs} role="group" aria-label="Landscape views">
         {views.map((item) => (
-          <button type="button" key={item.id} aria-pressed={view === item.id} onClick={() => open(item.id)}>
-            {item.label}
+          <button
+            type="button"
+            key={item.id}
+            aria-pressed={view === item.id}
+            aria-label={item.drop && item.label}
+            onClick={() => open(item.id)}
+          >
+            {item.drop ? (
+              <span>
+                <span className={styles.drop}>{item.drop}</span>
+                <span className={styles.kept}>{item.label.slice(item.drop.length)}</span>
+              </span>
+            ) : (
+              item.label
+            )}
             {item.id === 'coverage' && issue && <span className={styles.tabDot} aria-hidden />}
           </button>
         ))}

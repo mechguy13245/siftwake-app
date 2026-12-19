@@ -1,7 +1,16 @@
 'use client'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, ChevronDown, Globe2, IdCard, LoaderCircle, Radio, Users2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronDown,
+  CircleAlert,
+  Globe2,
+  IdCard,
+  LoaderCircle,
+  Radio,
+  Users2,
+} from 'lucide-react'
 import { CountryField } from './CountryField'
 import { ResearchProgress } from './ResearchProgress'
 import { ErrorText, Modal } from './ui'
@@ -9,6 +18,29 @@ import styles from './CreateWorkspace.module.css'
 
 export type CreateAction = 'create' | 'discoverCreate'
 type Mode = 'website' | 'manual'
+
+const websiteExample = 'Enter a website such as example.com.'
+
+// Accepts what people type for a site: an optional http(s) scheme, a dotted hostname and an
+// optional path. The server then applies its stricter public-website rules.
+function isWebsite(value: string) {
+  const text = value.trim()
+  if (/[\s\\]/.test(text)) return false
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : 'https://' + text)
+    const labels = url.hostname.split('.')
+    const top = labels[labels.length - 1]
+    return (
+      ['http:', 'https:'].includes(url.protocol) &&
+      labels.length > 1 &&
+      labels.every((label) => /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(label)) &&
+      top.length > 1 &&
+      /[a-z]/i.test(top)
+    )
+  } catch {
+    return false
+  }
+}
 
 /**
  * New workspace dialog. Website research is the default; manual setup creates a
@@ -35,7 +67,10 @@ export function CreateWorkspace({
   const [mode, setMode] = useState<Mode>('website')
   const [details, setDetails] = useState(false)
   const [website, setWebsite] = useState('')
+  const [checkWebsite, setCheckWebsite] = useState(false)
   const [country, setCountry] = useState('')
+  // The shell keeps the last request error; it belongs to the mode that sent it.
+  const [dismissed, setDismissed] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const websiteInput = useRef<HTMLInputElement>(null)
@@ -43,6 +78,13 @@ export function CreateWorkspace({
   const questionInput = useRef<HTMLTextAreaElement>(null)
   const manual = mode === 'manual'
   const researching = pending === 'discoverCreate'
+  const shownError = dismissed ? '' : error
+  const websiteInvalid = !manual && !!website.trim() && !isWebsite(website)
+  const websiteProblem = websiteInvalid && checkWebsite
+
+  useLayoutEffect(() => {
+    websiteInput.current!.setCustomValidity(websiteInvalid ? websiteExample : '')
+  }, [websiteInvalid])
 
   // Native validation cannot focus a field inside the collapsed details, so reveal it first.
   useEffect(() => {
@@ -54,15 +96,20 @@ export function CreateWorkspace({
     element.addEventListener('invalid', reveal, true)
     return () => element.removeEventListener('invalid', reveal, true)
   }, [])
+  // Research hides the form, including the focused submit button; keep focus in the dialog.
+  useEffect(() => {
+    if (researching) form.current?.querySelector<HTMLElement>('section')?.focus()
+  }, [researching])
   // After a failed request the form returns; put focus where a retry starts.
   useEffect(() => {
-    if (error) (mode === 'manual' ? nameInput : websiteInput).current?.focus()
-  }, [error, mode])
+    if (shownError) (mode === 'manual' ? nameInput : websiteInput).current?.focus()
+  }, [shownError, mode])
 
   const switchMode = (next: Mode) => {
     const drafted = !!country.trim() || !!questionInput.current?.value.trim()
     flushSync(() => {
       setMode(next)
+      setDismissed(true)
       // Details typed during manual setup stay visible when switching back.
       if (next === 'website' && drafted) setDetails(true)
     })
@@ -72,6 +119,7 @@ export function CreateWorkspace({
   const create = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
+    setDismissed(false)
     const values = new FormData(event.currentTarget)
     const text = (key: string) => String(values.get(key) ?? '')
     const research = { country: text('country').trim().toUpperCase(), question: text('question') }
@@ -106,12 +154,21 @@ export function CreateWorkspace({
                 maxLength={2048}
                 placeholder="your-product.com"
                 required={!manual}
-                aria-describedby={id + 'website-hint'}
+                aria-invalid={websiteProblem || undefined}
+                aria-describedby={(websiteProblem ? id + 'website-problem ' : '') + id + 'website-hint'}
                 data-first
                 value={website}
                 onChange={(event) => setWebsite(event.target.value)}
+                onBlur={() => setCheckWebsite(true)}
+                onInvalid={() => setCheckWebsite(true)}
               />
             </span>
+            {websiteProblem && (
+              <p id={id + 'website-problem'} className={styles.problem}>
+                <CircleAlert size={14} aria-hidden />
+                {websiteExample}
+              </p>
+            )}
             <p id={id + 'website-hint'} className={styles.hint}>
               We’ll identify your product, find competitors and start monitoring their websites.
             </p>
@@ -177,7 +234,7 @@ export function CreateWorkspace({
               </label>
             </div>
           </div>
-          <ErrorText message={error} />
+          <ErrorText message={shownError} />
           <div className={styles.actions}>
             {manual ? (
               <button type="button" className={styles.switch} onClick={() => switchMode('website')}>

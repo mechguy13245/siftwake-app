@@ -38,6 +38,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  min-height: 24px;
   font-size: 13px;
   cursor: pointer;
 }
@@ -77,6 +78,12 @@
   background: var(--soft);
   color: var(--ink);
   font-size: 13px;
+}
+@media (pointer: coarse) {
+  .rehearsal-check {
+    min-height: 44px;
+    align-items: center;
+  }
 }
 @container (max-width: 520px) {
   .rehearsal {

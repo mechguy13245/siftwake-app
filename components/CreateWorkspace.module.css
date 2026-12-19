@@ -42,6 +42,15 @@
 .control input:user-invalid {
   border-color: #c4553f;
 }
+.problem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b42318;
+  font-size: 12.5px;
+  font-weight: 520;
+  line-height: 1.4;
+}
 .hint {
   color: var(--muted);
   font-size: 12.5px;
@@ -135,10 +144,12 @@
   color: var(--muted);
   font-size: 12.5px;
 }
+/* Text controls keep a 24px target on fine pointers and 44px on touch. */
 .switch {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 24px;
   border-radius: 4px;
   color: var(--sw-indigo);
   font-size: 12.5px;

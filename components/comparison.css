@@ -164,7 +164,8 @@
   font-size: 13px;
 }
 .compare-records summary {
-  margin: 6px 0;
+  margin: 3.5px 0;
+  padding-block: 2.5px;
   cursor: pointer;
   font-weight: 540;
 }
@@ -230,7 +231,14 @@
   font-size: 13px;
 }
 .compare-history .text-action {
+  min-height: 24px;
   margin: 2px 0 6px;
+}
+/* At least 24px for mouse; links grow their box without shifting the layout. */
+.compare-records a,
+.compare-change a {
+  padding-block: 3.5px;
+  margin-block: -3.5px;
 }
 .compare-change {
   overflow-wrap: anywhere;
@@ -267,7 +275,11 @@
   font-size: 13px;
 }
 .compare-windows .eyebrow {
-  font-size: 10px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 @container (max-width: 640px) {
   .compare-table {
@@ -300,12 +312,12 @@
     min-height: 44px;
   }
   .compare-records summary {
-    margin-block: -6px;
-    padding-block: 12px;
+    margin-block: -6.5px;
+    padding-block: 12.5px;
   }
   .compare-records a,
   .compare-change a {
-    padding-block: 12px;
-    margin-block: -12px;
+    padding-block: 13.5px;
+    margin-block: -13.5px;
   }
 }

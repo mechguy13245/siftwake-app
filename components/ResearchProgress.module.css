@@ -13,6 +13,10 @@
   background: radial-gradient(68% 60% at 50% 40%, #edebff 0%, #f4f3ff 52%, #fbfbfe00 100%), #fbfbfe;
   color: var(--ink);
 }
+/* Focus lands here only programmatically; it is not a control, so it draws no ring. */
+.progress:focus {
+  outline: none;
+}
 .topline {
   display: flex;
   flex-wrap: wrap;

@@ -120,6 +120,14 @@ function overview(w: State): Overview {
     approved: !!w.approved && !pending,
     needsRefresh: pending || !!w.analysisError,
     country: w.product.country,
+    website: w.discovery && {
+      status: w.discovery.status,
+      competitors: w.discovery.competitors.length,
+      changes: w.discovery.changes.length,
+      monitoring: w.discovery.monitoring,
+      lastChecked: w.discovery.lastChecked,
+      nextCheck: w.discovery.nextCheck,
+    },
   }
 }
 export async function snapshot(user: Identity, requested?: string) {

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Activity,
   ArrowRight,
@@ -61,6 +61,12 @@ function ActivityChart({
   const [focus, setFocus] = useState<number>()
   const [detail, setDetail] = useState<number>()
   const [filter, setFilter] = useState<Mood>()
+  const scroller = useRef<HTMLDivElement>(null)
+  // Narrow plots scroll sideways so every period stays a full-size target. Start at the newest.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [interval])
   const today = iso()
   const { series, counts } = useMemo(() => {
     const start = Date.parse(today) + ms - interval * ms
@@ -118,52 +124,58 @@ function ActivityChart({
           ))}
         </select>
       </div>
-      <div className="plot" onMouseLeave={() => setFocus(undefined)}>
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className={'gridline' + (i === 0 ? ' bottom' : '')}
-            style={{ bottom: (i * 100) / 3 + '%' }}
-          >
-            <span>{step * i}</span>
-          </div>
-        ))}
-        {series.map(({ label, entries, values }, i) => {
-          const description = tones
-            .filter((t) => values[t])
-            .map((t) => values[t] + ' ' + toneNames[t])
-            .join(', ')
-          return (
-            <button
-              disabled={!entries.length}
+      <div
+        className="chart-scroll"
+        ref={scroller}
+        style={{ '--periods': total ? series.length : 0 } as CSSProperties}
+      >
+        <div className="plot" onMouseLeave={() => setFocus(undefined)}>
+          {[0, 1, 2, 3].map((i) => (
+            <div
               key={i}
-              className={'period' + (active && i !== focus ? ' dim' : '')}
-              aria-label={label + ' · ' + description}
-              onMouseEnter={() => setFocus(i)}
-              onFocus={() => setFocus(i)}
-              onBlur={() => setFocus(undefined)}
-              onClick={() => setDetail(i)}
+              className={'gridline' + (i === 0 ? ' bottom' : '')}
+              style={{ bottom: (i * 100) / 3 + '%' }}
             >
-              {chartTones.map((t) =>
-                values[t] ? (
-                  <span
-                    key={t}
-                    className={'bar fill-' + t}
-                    style={{ height: (100 * values[t]) / top + '%' }}
-                  />
-                ) : null,
-              )}
-            </button>
-          )
-        })}
-        {!total && <div className="no-period">No records for this period</div>}
-      </div>
-      <div className="chart-labels">
-        {[0, 0.33, 0.66, 1].map((p, i) => (
-          <span key={i}>
-            {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
-          </span>
-        ))}
+              <span>{step * i}</span>
+            </div>
+          ))}
+          {series.map(({ label, entries, values }, i) => {
+            const description = tones
+              .filter((t) => values[t])
+              .map((t) => values[t] + ' ' + toneNames[t])
+              .join(', ')
+            return (
+              <button
+                disabled={!entries.length}
+                key={i}
+                className={'period' + (active && i !== focus ? ' dim' : '')}
+                aria-label={label + ' · ' + description}
+                onMouseEnter={() => setFocus(i)}
+                onFocus={() => setFocus(i)}
+                onBlur={() => setFocus(undefined)}
+                onClick={() => setDetail(i)}
+              >
+                {chartTones.map((t) =>
+                  values[t] ? (
+                    <span
+                      key={t}
+                      className={'bar fill-' + t}
+                      style={{ height: (100 * values[t]) / top + '%' }}
+                    />
+                  ) : null,
+                )}
+              </button>
+            )
+          })}
+          {!total && <div className="no-period">No records for this period</div>}
+        </div>
+        <div className="chart-labels">
+          {[0, 0.33, 0.66, 1].map((p, i) => (
+            <span key={i}>
+              {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="legend" role="group" aria-label="Sentiment">
         {tones.map((t) => (
@@ -349,6 +361,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
     return (
       <section className="panel">
         <Empty
+          headingLevel={2}
           title="Turn customer feedback into decisions"
           icon={<FileSearch />}
           body={
@@ -384,7 +397,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
             </button>
           )}
           {!w.setupRequired && (
-            <button className="text-action" onClick={() => openWatch()}>
+            <button className="text-action research-link" onClick={() => openWatch()}>
               View competitors <ArrowRight size={15} />
             </button>
           )}
@@ -395,6 +408,7 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
     return (
       <section className="panel">
         <Empty
+          headingLevel={2}
           icon={<Activity />}
           title="No current brief"
           body={
@@ -572,6 +586,17 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
               ...(context ? [formatCount(context, 'event or release', 'events or releases')] : []),
             ].join(', ')
             const alert = f.trends.some((t) => t.alert)
+            const rank = String(a.findings.indexOf(f) + 1).padStart(2, '0')
+            const note = reviewed
+              ? 'Team decision · ' + decisionNames[reviewed.action]
+              : relevant
+                ? f.title
+                : 'Outside this question or market'
+            const step = reviewed
+              ? decisionNames[reviewed.action]
+              : relevant
+                ? actions[f.recommendation]
+                : 'Context'
             return (
               <button
                 key={f.id}
@@ -579,18 +604,12 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                 data-context={relevant ? undefined : true}
                 onClick={() => openFinding(f)}
               >
-                <span className="rank">{String(a.findings.indexOf(f) + 1).padStart(2, '0')}</span>
+                <span className="rank">{rank}</span>
                 <span className="f-topic">
                   <b>{f.theme}</b>
                   {reviewed && <span className="logged">Logged</span>}
                   {alert && <span className="alert-label">Trend</span>}
-                  <small>
-                    {reviewed
-                      ? 'Team decision · ' + decisionNames[reviewed.action]
-                      : relevant
-                        ? f.title
-                        : 'Outside this question or market'}
-                  </small>
+                  <small>{note}</small>
                 </span>
                 <span className="f-evidence" title={summary}>
                   <span className="f-track">
@@ -610,8 +629,8 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                   <span>
                     {rows.length}
                     <span className="f-unit"> {rows.length === 1 ? 'record' : 'records'}</span>
+                    {summary && <span className="f-summary"> ({summary})</span>}
                   </span>
-                  <span className="sr-only">({summary})</span>
                 </span>
                 <span className="certainty">
                   <span className={'confidence level-' + f.confidence} aria-hidden>
@@ -619,17 +638,11 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                     <i />
                     <i />
                   </span>
-                  {f.confidence}
+                  <span>{f.confidence}</span>
                 </span>
                 <ActionChip
                   action={reviewed?.action ?? (relevant ? f.recommendation : undefined)}
-                  label={
-                    reviewed
-                      ? decisionNames[reviewed.action]
-                      : relevant
-                        ? actions[f.recommendation]
-                        : 'Context'
-                  }
+                  label={step}
                   tone={reviewed || !relevant ? 'neutral' : f.recommendation}
                 />
                 <span className="end-arrow">

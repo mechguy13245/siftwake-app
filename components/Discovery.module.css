@@ -29,6 +29,9 @@
   flex-wrap: wrap;
   gap: 4px 14px;
 }
+.links > :global(.source-link) {
+  min-height: 24px;
+}
 .note {
   margin-top: 10px;
   font-size: 12px;
@@ -140,6 +143,8 @@
   color: var(--ink);
 }
 .band .site {
+  padding-block: 3px;
+  margin-block: -3px;
   font-size: 12.5px;
   font-weight: 520;
   color: var(--muted);
@@ -287,6 +292,7 @@
   font-weight: 600;
 }
 .alert button {
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -364,6 +370,7 @@
   color: #7a4f10;
 }
 .limited button {
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -377,6 +384,7 @@
 
 /* Landscape views */
 .tabs {
+  scroll-margin-top: 8px;
   display: flex;
   gap: 2px;
   margin-top: 4px;
@@ -424,6 +432,33 @@
 }
 .tabs button:first-child[aria-pressed='true']::after {
   left: 0;
+}
+/* "Product insights" reads "Insights" when four views would not fit; the name stays full. */
+@container landscape (max-width: 380px) {
+  .drop {
+    display: none;
+  }
+  .kept {
+    display: inline-block;
+  }
+  .kept::first-letter {
+    text-transform: uppercase;
+  }
+}
+@container landscape (max-width: 340px) {
+  .tabs {
+    gap: 0;
+  }
+  .tabs button {
+    padding-inline: 8px;
+  }
+  .tabs button:first-child {
+    padding-left: 0;
+  }
+  .tabs button[aria-pressed='true']::after {
+    left: 6px;
+    right: 6px;
+  }
 }
 .tabDot {
   width: 6px;
@@ -670,10 +705,18 @@
   .toggles button,
   .tabs button,
   .alert button,
-  .limited button {
+  .limited button,
+  .actions :global(.btn),
+  .formRow > :global(.btn),
+  .urlField input,
+  .links > :global(.source-link) {
     min-height: 44px;
   }
   .coverage {
     min-height: 44px;
+  }
+  .band .site {
+    padding-block: 13px;
+    margin-block: -13px;
   }
 }

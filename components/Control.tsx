@@ -37,7 +37,7 @@ import { countryName } from '@/lib/countries'
 import type { Discovery, DiscoveryCoverage } from '@/lib/discovery/types'
 import type { Act, Competitor, ControlProps, Product, Provider, Run, Snapshot, Source } from '@/lib/types'
 import { Badge, ErrorText, formatCount, formatDate, iso, Modal, WebLink } from './ui'
-import { coverageLabels, SourceLink } from './research'
+import { checked, coverageLabels, excerpt, humanDates, nextCheckLabel, SourceLink } from './research'
 import { CountryField } from './CountryField'
 import { Comparison } from './Comparison'
 import { Evaluations } from './Evaluations'
@@ -81,6 +81,18 @@ const instructions: Partial<Record<Provider, string>> = {
 function form(e: FormEvent<HTMLFormElement>) {
   e.preventDefault()
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+}
+function shortDate(value: string) {
+  return formatDate(value, new Date(value).getUTCFullYear() !== new Date().getUTCFullYear())
+}
+/** One line per coverage source. The full server explanation stays behind Details. */
+function coverageSummary(c: DiscoveryCoverage, d: Discovery) {
+  if (c.status === 'not-connected') return 'Nothing collected'
+  if (c.id === 'search')
+    return d.lastDiscovered ? 'Last search ' + shortDate(d.lastDiscovered) : 'No search completed yet'
+  const pages = c.id === 'websites' ? /(\d+) of (\d+) monitored pages? read/i.exec(c.detail) : null
+  if (pages) return pages[2] === '0' ? 'No pages checked yet' : pages[1] + ' of ' + pages[2] + ' pages read'
+  return excerpt(humanDates(c.detail), 60)
 }
 function marketName(code: string) {
   const name = countryName(code)
@@ -648,6 +660,48 @@ function FeedForm({
   )
 }
 
+function CoverageCard({ coverage: c, summary }: { coverage: DiscoveryCoverage; summary: string }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <li className="ctrl-coverage-card" data-state={c.status}>
+      <div className="ctrl-coverage-head">
+        <h4>{c.label}</h4>
+        <Status tone={coverageTones[c.status]}>{coverageLabels[c.status]}</Status>
+      </div>
+      <div className="ctrl-coverage-foot">
+        <p>{summary}</p>
+        <button
+          type="button"
+          className="ctrl-toggle"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          Details<span className="sr-only"> for {c.label}</span>
+          <ChevronDown className="ctrl-chevron" size={14} aria-hidden />
+        </button>
+      </div>
+      <div id={id} className="ctrl-coverage-details" hidden={!open}>
+        <p>{humanDates(c.detail)}</p>
+        {!!c.links?.length && (
+          <>
+            <p className="ctrl-links-note">
+              {formatCount(c.links.length, 'public search')} · results are not imported
+            </p>
+            <ul className="ctrl-links">
+              {c.links.map((link) => (
+                <li key={link.url}>
+                  <SourceLink url={link.url}>{link.label}</SourceLink>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </li>
+  )
+}
 function WebsiteMonitoring({
   discovery: d,
   workspaceId,
@@ -680,17 +734,11 @@ function WebsiteMonitoring({
           </div>
           <div>
             <dt>Last check</dt>
-            <dd>{formatDate(d.lastChecked, true, true)}</dd>
+            <dd>{checked(d.lastChecked)}</dd>
           </div>
           <div>
             <dt>Next check</dt>
-            <dd>
-              {d.monitoring
-                ? d.nextCheck
-                  ? formatDate(d.nextCheck, true, true)
-                  : 'Not scheduled'
-                : 'Paused'}
-            </dd>
+            <dd>{d.monitoring ? (d.nextCheck ? nextCheckLabel(d.nextCheck) : 'Not scheduled') : 'Paused'}</dd>
           </div>
           <div>
             <dt>Competitors</dt>
@@ -707,28 +755,7 @@ function WebsiteMonitoring({
           <h3 id={id}>Coverage by source</h3>
           <ul className="ctrl-coverage-grid" aria-labelledby={id}>
             {d.coverage.map((c) => (
-              <li key={c.id} className="ctrl-coverage-card" data-state={c.status}>
-                <div className="ctrl-coverage-head">
-                  <h4>{c.label}</h4>
-                  <Status tone={coverageTones[c.status]}>{coverageLabels[c.status]}</Status>
-                </div>
-                <p>{c.detail}</p>
-                {!!c.links?.length && (
-                  <details className="ctrl-inline-details">
-                    <summary>
-                      {formatCount(c.links.length, 'search link')}
-                      <ChevronDown className="ctrl-chevron" size={14} aria-hidden />
-                    </summary>
-                    <ul className="ctrl-links">
-                      {c.links.map((link) => (
-                        <li key={link.url}>
-                          <SourceLink url={link.url}>{link.label}</SourceLink>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </li>
+              <CoverageCard key={c.id} coverage={c} summary={coverageSummary(c, d)} />
             ))}
           </ul>
         </div>
@@ -971,8 +998,14 @@ export function ResearchSetup({
   const [error, setError] = useState('')
   useEffect(() => {
     if (!focus || !box.current) return
-    box.current.scrollIntoView({ block: 'start', behavior: 'instant' })
-    box.current.querySelector<HTMLInputElement>('input[name="country"]')?.focus({ preventScroll: true })
+    const market = box.current.querySelector<HTMLInputElement>('input[name="country"]')
+    if (!market) {
+      box.current.scrollIntoView({ block: 'start', behavior: 'instant' })
+      return
+    }
+    market.focus({ preventScroll: true })
+    // On small screens the introduction fills the first view; centre the field below the sticky header.
+    market.scrollIntoView({ block: 'center', behavior: 'instant' })
   }, [focus, w.id])
   async function save(product: Product) {
     setError('')

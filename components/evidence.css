@@ -316,9 +316,46 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Spoken pauses. Zero-size generated commas make row names read "VidLash, Interview · US,
+   Negative, Dec 19, …" for screen readers, without changing the layout or the rows' text.
+   Each comma ends the preceding part inline; on a flex boundary browsers would pad it. */
+.record-header > b::after,
+.record-kind::after,
+.record-header > .chip::after,
+.record-date::after,
+.record-topics > span:not(:last-child)::after,
+.decision-main > b::after,
+.decision-meta > span::after,
+.decision-owner::after,
+.decision-timing::after,
+.rank::after,
+.f-topic > b::after,
+.logged::after,
+.alert-label::after,
+.f-topic small::after,
+.f-evidence > span:last-child::after,
+.coverage-grid b::after,
+.counter-quote b::after {
+  content: ', ';
+  font-size: 0;
+}
+.certainty > span:last-child::after {
+  content: ' strength, ';
+  font-size: 0;
+}
+/* Inline, so the chip's trailing comma stays inside its text rather than becoming a flex item. */
+.record-header > .chip {
+  display: inline;
+}
+/* The finding's sentiment mix, drawn as the bar, spoken after the record count. */
+.f-summary {
+  font-size: 0;
+}
 @media (pointer: coarse) {
   .evidence-notice .text-action,
-  .review-notice .text-action {
+  .review-notice .text-action,
+  .research-link,
+  .record-detail .inline-link {
     min-height: 44px;
   }
 }

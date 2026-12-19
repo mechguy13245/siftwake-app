@@ -82,10 +82,10 @@ export function Profile({
             </dd>
           </div>
         </dl>
-        {competitor?.error && (
+        {row.check?.error && (
           <p className={styles.alert}>
             <CircleAlert size={14} aria-hidden />
-            <span>Website check: {competitor.error}</span>
+            <span>Website check: {row.check.error}</span>
           </p>
         )}
 

@@ -3,7 +3,7 @@ import { ArrowRight, CircleAlert, Settings2, Users2 } from 'lucide-react'
 import type { Snapshot } from '../../lib/types'
 import type { Discovery } from '../../lib/discovery/types'
 import { Empty } from '../ui'
-import { checked, relationshipLabels, sameProduct } from '../research'
+import { checked, nextCheckLabel, relationshipLabels, sameProduct } from '../research'
 import { productRows, type RelationshipFilter } from './model'
 import { Matrix } from './Matrix'
 import { Profile } from './Profile'
@@ -64,7 +64,7 @@ function Summary({
             {!discovery.monitoring ? (
               'Paused'
             ) : discovery.nextCheck ? (
-              <time dateTime={discovery.nextCheck}>{checked(discovery.nextCheck)}</time>
+              <time dateTime={discovery.nextCheck}>{nextCheckLabel(discovery.nextCheck)}</time>
             ) : (
               'Not scheduled'
             )}

@@ -83,14 +83,19 @@
   margin: 0;
   min-width: 0;
 }
+/* Labels follow the app's muted sentence-case style (see Sources). */
 .monitor dt,
 .profileFacts dt,
-.groupLabel,
 .diff dt {
-  font: 500 10.5px/1.4 var(--mono);
-  letter-spacing: 0.065em;
-  text-transform: uppercase;
   color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.groupLabel {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .monitor dd {
   margin-top: 3px;
@@ -166,28 +171,28 @@
   line-height: 1.45;
 }
 .matrix {
-  min-width: 940px;
+  min-width: 960px;
 }
 .watchlist {
   min-width: 620px;
 }
 .colProduct {
-  width: 19.5%;
+  width: 18%;
 }
 .colRelationship {
   width: 11.5%;
 }
 .colClaim {
-  width: 14%;
+  width: 15.5%;
 }
 .colFeatures {
-  width: 15%;
+  width: 16.5%;
 }
 .colChange {
-  width: 12.5%;
+  width: 11%;
 }
 .colCheck {
-  width: 13.5%;
+  width: 12%;
 }
 .watchlist thead th:nth-child(1) {
   width: 27%;
@@ -231,10 +236,9 @@
   vertical-align: top;
 }
 .groupHead span {
-  font: 500 10.5px/1.4 var(--mono);
-  letter-spacing: 0.065em;
-  text-transform: uppercase;
   color: var(--sw-deep);
+  font-size: 12px;
+  font-weight: 600;
 }
 .matrix tbody th,
 .watchlist tbody th {
@@ -353,8 +357,18 @@
   gap: 4px;
   min-width: 0;
 }
+.claimItem {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.claimItem + .claimItem {
+  margin-top: 6px;
+}
 .claimTitle,
-.releaseText {
+.releaseText,
+.claimItem b,
+.claimItem p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -362,7 +376,17 @@
   color: var(--ink);
   font-weight: 520;
 }
-.claimTitle[data-compact],
+.claimItem b {
+  -webkit-line-clamp: 2;
+  font-weight: 580;
+}
+.claimItem p {
+  color: #45465c;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.claimItem[data-compact] p,
 .releaseText {
   -webkit-line-clamp: 2;
 }
@@ -374,6 +398,9 @@
   font-size: 11.5px;
   line-height: 1.4;
 }
+.date {
+  white-space: nowrap;
+}
 .none {
   color: var(--muted);
   font-size: 12.5px;
@@ -384,7 +411,7 @@
   gap: 3px;
 }
 .checkLabel,
-.check[data-state='own'] > span {
+.check[data-state='run'] > span {
   display: inline-flex;
   align-items: flex-start;
   gap: 5px;
@@ -767,15 +794,32 @@
     gap: 10px;
   }
 }
-/* 44px touch targets; text links grow their hit area without shifting the layout. */
+/* Hit areas: at least 24px for mouse and 44px for touch. Text links and names
+   grow their box with padding that negative margins cancel, so layout stays put. */
+.nameButton,
+.domainLink,
+.profile a {
+  padding-block: 3.5px;
+  margin-block: -3.5px;
+}
+.notes button {
+  min-height: 24px;
+}
 @media (pointer: coarse) {
   .filter button,
   .notes button {
     min-height: 44px;
   }
+  .nameButton,
   .domainLink,
   .profile a {
-    padding-block: 12px;
-    margin-block: -12px;
+    padding-block: 13.5px;
+    margin-block: -13.5px;
+  }
+  /* Stacked source links get their own 44px rows so touch areas never overlap. */
+  .sources li {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

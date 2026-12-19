@@ -5,6 +5,7 @@ import { sameProduct } from '../research'
 
 export type RelationshipFilter = 'all' | DiscoveredCompetitor['relationship']
 type CheckState = 'checked' | 'unavailable' | 'pending'
+type WebsiteCheck = { checkedAt?: string; error?: string }
 
 /** One product in the website comparison: your product or a discovered competitor. */
 export type ProductRow = {
@@ -13,6 +14,8 @@ export type ProductRow = {
   url: string
   /** Absent for your own product. */
   competitor?: DiscoveredCompetitor
+  /** Latest website check. Research saved before own-site results were stored has none for your product. */
+  check?: WebsiteCheck
   /** Newest first. */
   observations: SiteObservation[]
   /** Newest first. */
@@ -35,6 +38,7 @@ export function productRows(w: Workspace, d: Discovery): ProductRow[] {
     name,
     url,
     competitor,
+    check: competitor ?? (d.profile.checkedAt || d.profile.error ? d.profile : undefined),
     observations: d.observations
       .filter((o) => sameProduct(o.product, name))
       .sort((a, b) => newestFirst(a.observedAt, b.observedAt)),
@@ -55,8 +59,8 @@ export const ofKind = (row: ProductRow, kind: SiteObservation['kind']) =>
   row.observations.filter((o) => o.kind === kind)
 
 /** Failed reads win over an earlier successful check: they never count as a fresh check. */
-export const checkState = (c: DiscoveredCompetitor): CheckState =>
-  c.error ? 'unavailable' : c.checkedAt ? 'checked' : 'pending'
+export const checkState = (check: WebsiteCheck): CheckState =>
+  check.error ? 'unavailable' : check.checkedAt ? 'checked' : 'pending'
 
 export const checkLabels: Record<CheckState, string> = {
   checked: 'Checked',

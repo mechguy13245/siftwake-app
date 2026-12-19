@@ -366,6 +366,7 @@ textarea.mono {
   color: var(--ink);
 }
 .text-action {
+  min-height: 24px;
   font-size: 13px;
 }
 .text-action:hover:not(:disabled),
@@ -531,6 +532,9 @@ textarea.mono {
   top: 12px;
   left: 12px;
   z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   background: var(--sw-ink);
@@ -645,15 +649,17 @@ textarea.mono {
   font-size: 16px;
   padding: 12px 14px;
 }
+/* Padding, not only min-height, keeps these at 48px under the touch-size floor. */
 .auth .btn {
   min-height: 48px;
+  padding-block: 13px;
   border-radius: var(--radius);
   font-size: 15px;
   font-weight: 580;
 }
 .auth .btn.primary {
   justify-content: space-between;
-  padding: 0 17px;
+  padding-inline: 17px;
 }
 .auth .inline-link {
   font-size: inherit;
@@ -718,6 +724,13 @@ textarea.mono {
 }
 .toast > svg {
   color: #8fdcb0;
+}
+/* Partial or failed outcomes: the request worked, but not everything could be read. */
+.toast[data-tone='warning'] {
+  border-color: #f2c46d73;
+}
+.toast[data-tone='warning'] > svg {
+  color: #f5c46b;
 }
 .toast button {
   display: grid;
@@ -1121,6 +1134,16 @@ textarea.mono {
 .brief-solo .lead-insight {
   border: 0;
 }
+/* Side by side, the chart's period targets would drop below 24px wide. */
+@media (max-width: 1240px) {
+  .highlights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead-insight {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
 .lead-top {
   display: flex;
   flex-wrap: wrap;
@@ -1331,6 +1354,22 @@ textarea.mono {
   margin-top: 3px;
   color: var(--muted);
   font-size: 12px;
+}
+/* --periods is the bar count. Each period keeps a 24px target (44px for touch); narrow plots scroll. */
+.chart-scroll {
+  --period-min: 24px;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin-right: -4px;
+  padding-right: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.chart-scroll > .plot,
+.chart-scroll > .chart-labels {
+  min-width: calc(var(--periods) * var(--period-min));
 }
 .plot {
   position: relative;
@@ -1593,8 +1632,9 @@ textarea.mono {
 .f-track i + i {
   border-left: 1px solid white;
 }
+/* Zero-size rather than hidden: the unit is only drawn in the compact layout but always spoken. */
 .f-unit {
-  display: none;
+  font-size: 0;
 }
 .certainty {
   display: flex;
@@ -2466,7 +2506,7 @@ html:has(dialog[open]) {
     max-width: 80px;
   }
   .f-unit {
-    display: inline;
+    font-size: inherit;
   }
   .f-topic small {
     font-size: 12px;
@@ -2494,9 +2534,6 @@ html:has(dialog[open]) {
   }
   .legend button {
     font-size: 11px;
-  }
-  .highlights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .lead-actions {
     gap: 8px 11px;
@@ -2585,15 +2622,6 @@ html:has(dialog[open]) {
   }
 }
 @media (max-width: 770px) {
-  :root {
-    --control: 44px;
-    --control-sm: 44px;
-  }
-  .segmented button,
-  .nav-item,
-  .switch-row {
-    min-height: 44px;
-  }
   .highlights {
     grid-template-columns: 1fr;
   }
@@ -2827,13 +2855,25 @@ html:has(dialog[open]) {
   html body select {
     font-size: 16px;
   }
+}
+/* Touch-size floor. On phone layouts and touch screens every shared control is at least 44px,
+   even where a component sizes it more densely for desktop. */
+@media (max-width: 770px), (pointer: coarse) {
   :root {
     --control: 44px;
     --control-sm: 44px;
   }
+  .btn,
+  .text-action,
   .nav-item,
-  .switch-row {
-    min-height: 44px;
+  .switch-row,
+  .segmented button,
+  select,
+  input:not([type='checkbox'], [type='radio'], [type='file']) {
+    min-height: 44px !important;
+  }
+  .btn.icon {
+    min-width: 44px !important;
   }
   .toast button {
     width: 44px;
@@ -2939,6 +2979,9 @@ html:has(dialog[open]) {
 }
 /* Touch targets for the research screens' compact controls. */
 @media (pointer: coarse) {
+  .chart-scroll {
+    --period-min: 44px;
+  }
   .inline-help {
     width: 44px;
     height: 44px;
@@ -2948,7 +2991,8 @@ html:has(dialog[open]) {
   .list-summary .text-action,
   .brief-flagged .text-action,
   .brief-footer .text-action,
-  .lead-actions .text-action {
+  .lead-actions .text-action,
+  .decision-context .text-action {
     min-height: 44px;
   }
 }

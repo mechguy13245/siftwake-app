@@ -14,6 +14,13 @@ type Dependencies = {
 }
 const instant = (now: number) => new Date(now).toISOString()
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, '')
+const calendarDay = (value: string) =>
+  new Date(value).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
 const sameSite = (a: string, b: string) => host(a) === host(b)
 const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 360)
 const safeError = (error: unknown) =>
@@ -80,7 +87,18 @@ function coverage(w: State, successful: number, attempted: number): DiscoveryCov
       label: 'Competitor discovery',
       status: d.lastDiscovered ? (d.researchStatus === 'partial' ? 'partial' : 'active') : 'blocked',
       detail: d.lastDiscovered
-        ? `Live web search last completed ${d.lastDiscovered.slice(0, 10)}. ${d.researchStatus === 'partial' ? 'Some competitor details could not be verified; only supported results are shown. ' : ''}${d.targetSource === 'indexed' ? 'Your product was identified from indexed official sources because its website could not be read directly. ' : ''}Use “Find competitors again” to refresh the landscape. Daily monitoring checks the saved websites without repeating AI searches.`
+        ? [
+            `Live web search last ran ${calendarDay(d.lastDiscovered)}.`,
+            d.researchStatus === 'partial'
+              ? 'Some competitor details could not be verified, so only supported results are shown.'
+              : '',
+            d.targetSource === 'indexed'
+              ? 'Your website could not be read directly, so indexed official sources were used to identify your product.'
+              : '',
+            'Daily checks reread the saved websites without repeating the search.',
+          ]
+            .filter(Boolean)
+            .join(' ')
         : 'A grounded competitor search has not completed yet.',
     },
     {
@@ -184,14 +202,16 @@ function savePages(w: State, results: ReadResult[], now: number, reset = false) 
   d.changes = [...changes, ...(reset ? [] : d.changes)]
     .filter((change) => now - Date.parse(change.detectedAt) <= 90 * day)
     .slice(0, 50)
-  for (const competitor of d.competitors) {
-    const matches = results.filter((result) => result.product === competitor.name)
+  const record = (subject: { name: string; checkedAt?: string; error?: string }, home: string) => {
+    const matches = results.filter((result) => result.product === subject.name)
     const failed = matches.find((result) => result.error)
-    if (failed) competitor.error = failed.error
-    else delete competitor.error
-    const homepage = matches.find((result) => result.url === competitor.url && result.page)
-    if (homepage?.page) competitor.checkedAt = homepage.page.fetchedAt
+    if (failed) subject.error = failed.error
+    else delete subject.error
+    const homepage = matches.find((result) => result.url === home && result.page)
+    if (homepage?.page) subject.checkedAt = homepage.page.fetchedAt
   }
+  record(d.profile, d.url)
+  for (const competitor of d.competitors) record(competitor, competitor.url)
   const successful = results.filter((result) => result.page).length
   d.coverage = coverage(w, successful, results.length)
   d.status =

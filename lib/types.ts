@@ -173,6 +173,15 @@ export type Overview = {
   approved: boolean
   needsRefresh: boolean
   country: string
+  /** Saved website research, so portfolio views never show it as empty. */
+  website?: {
+    status: 'ready' | 'partial' | 'failed'
+    competitors: number
+    changes: number
+    monitoring: boolean
+    lastChecked: string
+    nextCheck?: string
+  }
 }
 export type ResearchRun = {
   traceId: string

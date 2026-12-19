@@ -2,16 +2,19 @@
 
 import { useState } from 'react'
 import { Activity, ChevronDown, Clock3, Database, History } from 'lucide-react'
+import type { DiscoveryDiagnostics } from '@/lib/mastra/discovery'
 import type { ResearchRun, Snapshot } from '@/lib/types'
+import { runExportLabels, runFailureLabels, runOperationLabels, runStageLabels } from './research'
 import { Chip, formatCount, formatDate, Modal } from './ui'
 import './evaluations.css'
 
 type Diagnostics = NonNullable<Snapshot['diagnostics']>
+type DiscoveryRun = DiscoveryDiagnostics
 const schedulers = { inngest: 'Inngest', vercel: 'Vercel', local: 'Local', off: 'Off' }
-const exportLabels = {
-  local: 'No cloud export',
-  flushed: 'Submitted to Mastra exporter',
-  failed: 'Mastra export failed',
+const outcomes: Record<DiscoveryRun['status'], { label: string; tone: string }> = {
+  success: { label: 'Completed', tone: 'positive' },
+  partial: { label: 'Partial', tone: 'mixed' },
+  failed: { label: 'Failed', tone: 'negative' },
 }
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
 const elapsed = (ms: number) =>
@@ -72,6 +75,108 @@ function RunSummary({ run }: { run: ResearchRun }) {
   )
 }
 
+function Technical({
+  traceId,
+  exportState,
+  codes = [],
+}: {
+  traceId: string
+  exportState: ResearchRun['exportState']
+  codes?: [name: string, value: string][]
+}) {
+  return (
+    <details className="eval-technical">
+      <summary>
+        Technical details
+        <ChevronDown className="ctrl-chevron" size={13} aria-hidden />
+      </summary>
+      <dl>
+        {codes.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>
+              <code>{value}</code>
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt>Export</dt>
+          <dd>{runExportLabels[exportState]}</dd>
+        </div>
+        <div>
+          <dt>Trace ID</dt>
+          <dd>
+            <code>{traceId}</code>
+          </dd>
+        </div>
+      </dl>
+    </details>
+  )
+}
+
+function stepNotes(stage: DiscoveryRun['stages'][number]) {
+  const { acceptedCount, rejectedCount, failedPageCount } = stage.metrics
+  return [
+    acceptedCount !== undefined && formatCount(acceptedCount, 'competitor') + ' accepted',
+    !!rejectedCount && formatCount(rejectedCount, 'unsupported detail') + ' left out',
+    !!failedPageCount && formatCount(failedPageCount, 'page') + ' unreadable',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function DiscoveryRunItem({ run, open }: { run: DiscoveryRun; open: boolean }) {
+  const outcome = outcomes[run.status]
+  return (
+    <li>
+      <details className="eval-run" open={open || undefined}>
+        <summary>
+          <span className="eval-run-title">
+            <b>{runOperationLabels[run.operation]}</b>
+            <span>
+              {formatDate(run.startedAt, true, true)} · {elapsed(run.durationMs)}
+            </span>
+          </span>
+          <span className="eval-run-end">
+            <Chip label={outcome.label} tone={outcome.tone} />
+            <ChevronDown className="ctrl-chevron" size={14} aria-hidden />
+          </span>
+        </summary>
+        <div className="eval-run-body">
+          {run.failureCode && (
+            <p className="eval-reason">
+              {runFailureLabels[run.failureCode] ?? 'The run stopped unexpectedly'}
+              {run.failureStage && ' · ' + runStageLabels[run.failureStage]}
+            </p>
+          )}
+          {run.stages.length > 0 && (
+            <ol className="eval-steps">
+              {run.stages.map((stage, i) => (
+                <li key={stage.stage + i} data-status={stage.status}>
+                  <span className="eval-step-name">
+                    {runStageLabels[stage.stage] ?? 'Unrecorded step'}
+                    {stepNotes(stage) && <small>{stepNotes(stage)}</small>}
+                  </span>
+                  {stage.status === 'failed' && <Chip label="Failed" tone="negative" />}
+                  <span className="eval-step-time">{elapsed(stage.durationMs)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Technical
+            traceId={run.traceId}
+            exportState={run.exportState}
+            codes={[
+              ...(run.failureCode ? [['Failure code', run.failureCode] as [string, string]] : []),
+              ...(run.failureStage ? [['Stage', run.failureStage] as [string, string]] : []),
+            ]}
+          />
+        </div>
+      </details>
+    </li>
+  )
+}
+
 function TraceHistory({ runs, close }: { runs: ResearchRun[]; close: () => void }) {
   const [selected, setSelected] = useState(runs[0].traceId)
   const run = runs.find((r) => r.traceId === selected) ?? runs[0]
@@ -89,7 +194,7 @@ function TraceHistory({ runs, close }: { runs: ResearchRun[]; close: () => void 
             {runs.map((item, i) => (
               <option key={item.traceId} value={item.traceId}>
                 {i === 0 ? 'Latest · ' : ''}
-                {formatDate(item.at, true, true)} · {item.traceId.slice(0, 8)}
+                {formatDate(item.at, true, true)} · {formatCount(item.records, 'record')}
               </option>
             ))}
           </select>
@@ -108,19 +213,7 @@ function TraceHistory({ runs, close }: { runs: ResearchRun[]; close: () => void 
           ))}
           <p className="footnote">Each bar shows a stage’s share of the total duration.</p>
         </div>
-        <div className="eval-trace">
-          <div className="section-row">
-            <strong>Trace ID</strong>
-            <Chip
-              tone={run.exportState === 'failed' ? 'negative' : 'neutral'}
-              label={exportLabels[run.exportState]}
-            />
-          </div>
-          <code className="mono">{run.traceId}</code>
-          {run.exportState === 'flushed' && (
-            <p className="footnote">Use this ID in Mastra to confirm receipt.</p>
-          )}
-        </div>
+        <Technical traceId={run.traceId} exportState={run.exportState} />
       </div>
     </Modal>
   )
@@ -169,57 +262,14 @@ export function Evaluations({ diagnostics, sample }: { diagnostics: Diagnostics;
             {diagnostics.discoveryRuns?.length ? (
               <>
                 <p className="footnote">
-                  Latest 20 runs. Source checks verify grounding, not whether a competitor is the best match
-                  for your business.
+                  The 20 most recent runs. Source checks confirm each competitor is backed by its own website,
+                  not that it is the best match for your business.
                 </p>
-                <div className="eval-runs">
+                <ol className="eval-runs">
                   {diagnostics.discoveryRuns.map((run, index) => (
-                    <details key={run.traceId} className="eval-discovery-run" open={index === 0 || undefined}>
-                      <summary>
-                        <span>
-                          {run.operation === 'discovery' ? 'Competitor search' : 'Website monitoring'} ·{' '}
-                          {formatDate(run.startedAt, true, true)} · {run.status} · {elapsed(run.durationMs)}
-                        </span>
-                        <ChevronDown className="ctrl-chevron" size={14} aria-hidden />
-                      </summary>
-                      <div className="stack">
-                        {run.failureCode && (
-                          <p>
-                            Reason: <code>{run.failureCode}</code>
-                            {run.failureStage && (
-                              <>
-                                {' '}
-                                · Stage: <code>{run.failureStage}</code>
-                              </>
-                            )}
-                          </p>
-                        )}
-                        <ul>
-                          {run.stages.map((stage, i) => (
-                            <li key={stage.stage + i}>
-                              {stage.stage.replaceAll('_', ' ')}: {stage.status} · {elapsed(stage.durationMs)}
-                              {stage.metrics.acceptedCount !== undefined && (
-                                <> · {stage.metrics.acceptedCount} accepted competitors</>
-                              )}
-                              {stage.metrics.rejectedCount ? (
-                                <> · {stage.metrics.rejectedCount} unsupported details omitted</>
-                              ) : null}
-                              {stage.metrics.failedPageCount ? (
-                                <> · {stage.metrics.failedPageCount} unreadable pages</>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                        <p>
-                          {exportLabels[run.exportState]} · <code>{run.traceId}</code>
-                        </p>
-                        {run.exportState === 'flushed' && (
-                          <p className="footnote">Use this ID in Mastra to confirm receipt.</p>
-                        )}
-                      </div>
-                    </details>
+                    <DiscoveryRunItem key={run.traceId} run={run} open={index === 0} />
                   ))}
-                </div>
+                </ol>
               </>
             ) : (
               <p className="eval-empty">No website research has run in this workspace yet.</p>
@@ -246,11 +296,7 @@ export function Evaluations({ diagnostics, sample }: { diagnostics: Diagnostics;
                   {sample && ' · Sample data'}
                 </div>
                 <RunSummary run={latest} />
-                {latest.exportState === 'failed' && (
-                  <p className="eval-error">
-                    Mastra export failed for this run. Check the server configuration.
-                  </p>
-                )}
+                <Technical traceId={latest.traceId} exportState={latest.exportState} />
               </>
             ) : (
               <p className="eval-empty">

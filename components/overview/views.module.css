@@ -113,7 +113,7 @@
 /* Grids of standalone cards */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 12px;
 }
 .cards > * {
@@ -372,8 +372,24 @@
   margin-top: 8px;
 }
 .diagnostics summary {
+  display: flex;
+  align-items: center;
   width: fit-content;
+  min-height: 24px;
   cursor: pointer;
+  font-weight: 600;
+}
+.diagnosticFacts {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+.diagnosticFacts > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+}
+.diagnosticFacts dt {
   font-weight: 600;
 }
 .diagnostics > p {
@@ -456,6 +472,9 @@
   gap: 4px 14px;
   font-size: 12.5px;
 }
+.links > :global(.source-link) {
+  min-height: 24px;
+}
 
 @container landscape (max-width: 820px) {
   .summary,
@@ -464,6 +483,10 @@
   }
 }
 @container landscape (max-width: 560px) {
+  .diagnosticFacts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
   .rows[data-preview] > :nth-child(n + 3) {
     display: none;
   }
@@ -502,11 +525,9 @@
   .more,
   .clear,
   .diagnostics summary,
-  .filter select {
+  .filter select,
+  .viewHeader :global(.btn),
+  .links > :global(.source-link) {
     min-height: 44px;
-  }
-  .diagnostics summary {
-    display: flex;
-    align-items: center;
   }
 }

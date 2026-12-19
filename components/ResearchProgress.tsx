@@ -57,6 +57,8 @@ export function ResearchProgress({ url, mode = 'research' }: { url: string; mode
       className={styles.progress}
       data-mode={mode}
       aria-label={mode === 'research' ? 'Website research in progress' : 'Website check in progress'}
+      // A programmatic focus target for forms that this progress replaces.
+      tabIndex={-1}
     >
       <div className={styles.topline}>
         <span className={styles.state}>
