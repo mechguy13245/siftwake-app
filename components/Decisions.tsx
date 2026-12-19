@@ -1,3 +1,4 @@
+import { inScope } from '../lib/brief'
 import { useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   ArrowRight,
@@ -87,7 +88,9 @@ const planLabel = {
 }
 
 function DecisionEditor({ data, busy, act, finding, decision, close, saved }: EditorProps) {
-  const [choice, setChoice] = useState<Decision['action']>(decision?.action ?? finding!.recommendation)
+  const [choice, setChoice] = useState<Decision['action']>(
+    decision?.action ?? (finding && inScope(data.workspace, finding) ? finding.recommendation : 'hold'),
+  )
   const [error, setError] = useState('')
   const [draft, setDraft] = useState<Record<string, string>>({})
   const plan = choice !== 'hold' && choice !== 'dismiss'
@@ -125,7 +128,10 @@ function DecisionEditor({ data, busy, act, finding, decision, close, saved }: Ed
       <fieldset className="stack" disabled={busy}>
         {finding && !decision && (
           <div className="decision-context">
-            <b>{finding.title}</b>
+            <b>{inScope(data.workspace, finding) ? finding.title : finding.theme}</b>
+            {!inScope(data.workspace, finding) && (
+              <p>This topic falls outside the current question or market.</p>
+            )}
             <p>{finding.summary}</p>
           </div>
         )}

@@ -226,16 +226,14 @@ function Basis({
     .filter(Boolean)
     .join(' + ')
   if (detailed) {
-    const own = index.tally(
-      reports.filter((e) => e.product === product.name),
-      finding.theme,
-    )
-    const count = own.negative + own.mixed
     return (
       <p className="basis">
-        {product.country} friction · {count} about {product.name} · {negative + mixed - count} about
-        competitors{counts && ' (' + counts + ')'}
-        <br />
+        {counts && (
+          <>
+            {product.country} friction · {counts}
+            <br />
+          </>
+        )}
         All matches · {context}.{' '}
         {finding.counterIds.length > 0 && 'Positive experiences are in a separate tab.'}
         {event && (
@@ -347,6 +345,18 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
               <h2>We can’t answer this question yet</h2>
               <p className="basis">0 matching feedback items · {w.product.country}</p>
               <p>{gap}</p>
+              {chosen && (
+                <div className="team-plan">
+                  <p>
+                    <strong>
+                      {top?.theme} · {decisionNames[chosen.action]}
+                    </strong>
+                  </p>
+                  {decisionSummary(chosen).map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
+                </div>
+              )}
               <div className="lead-actions gap-actions">
                 {data.user.role !== 'reviewer' && (
                   <button className="btn primary" onClick={add}>
@@ -460,13 +470,15 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
           </div>
           {list.map((f) => {
             const rows = all(f),
-              counts = index.tally(rows, f.theme)
+              accounts = rows.filter((e) => e.kind !== 'event' && e.kind !== 'release'),
+              counts = index.tally(accounts, f.theme)
             const reviewed = currentDecision(w, f)
             const relevant = inScope(w, f)
-            const summary = chartTones
-              .filter((t) => counts[t])
-              .map((t) => counts[t] + ' ' + toneNames[t].toLowerCase())
-              .join(', ')
+            const context = rows.length - accounts.length
+            const summary = [
+              ...chartTones.filter((t) => counts[t]).map((t) => counts[t] + ' ' + toneNames[t].toLowerCase()),
+              ...(context ? [formatCount(context, 'event or release', 'events or releases')] : []),
+            ].join(', ')
             const alert = f.trends.some((t) => t.alert)
             return (
               <button key={f.id} className="f-row f-line" onClick={() => openFinding(f)}>
@@ -493,6 +505,9 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
                           style={{ width: (100 * counts[t]) / largest + '%' }}
                         />
                       ) : null,
+                    )}
+                    {context > 0 && (
+                      <i className="fill-unclassified" style={{ width: (100 * context) / largest + '%' }} />
                     )}
                   </span>
                   <span>

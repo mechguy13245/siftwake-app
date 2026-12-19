@@ -24,7 +24,7 @@ function namedTopics(text: string) {
     .map((t) => t.theme)
 }
 const common = new Set(
-  'the and but for can any are who has may into will out how what which where when why how should could would will have does did our theirs their them they this that these those with from about more need needs want make most next doing into over user users people customer customers creator creators team teams experience product app first start starting finish finishing complete completion task tasks change changing improve improving fix solve test build problems problem issue issues friction feedback product biggest main common find better help focus work stops stopping prevent prevents blocks blocking abandon leave choose keep consider explore compare current reduce increase flow process using use release support'.split(
+  'the and but for can any are who has may into will out how what which where when why should could would have does did our theirs their them they this that these those with from about more need needs want make most next doing over user users people customer customers creator creators team teams experience product app first start starting finish finishing complete completion task tasks change changing improve improving fix solve test build problems problem issue issues friction feedback biggest main common find better help focus work stops stopping prevent prevents blocks blocking abandon leave choose keep consider explore compare current reduce increase flow process using use release support prioritize prioritise update tackle best backlog decision feature features priorities opportunity opportunities ideas'.split(
     ' ',
   ),
 )
