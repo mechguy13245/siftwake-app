@@ -21,9 +21,41 @@ export function excluded(row: Evidence) {
   return directive.test(row.text) || !!(row.language && !/^en(?:$|[-_])/i.test(row.language))
 }
 
+// Some accounts describe a concrete outcome without evaluative adjectives.
+// Keep these signals local to a clause. Preserve ambiguity around requests,
+// negations and hypothetical outcomes instead of treating them as incidents.
+function taskOutcome(text: string) {
+  if (
+    /\b(?:if|unless|wish|might|would|could|should|please|imagine|suppose|not|never|without)\b|n't\b|[?“”"]/i.test(
+      text,
+    )
+  )
+    return
+  if (
+    /\bno (?:more )?(?:extra|unexpected|surprise|additional|hidden) (?:fees?|charges?|costs?)\b/i.test(text)
+  )
+    return 'positive'
+  if (/\bno\b/i.test(text)) return
+  const creditLoss =
+    /\b(?:credits?|tokens?|balance)\b.{0,38}\b(?:vanished|wasted|drained|gone)\b|\b(?:ate|eats|waste[ds]?|burns?|drains?|swallowed)\b.{0,24}\b(?:credits?|tokens?|balance)\b/i
+  const lostWork =
+    /\b(?:wiped|erased|overwrote|ruined|scrambled|destroyed)\b.{0,32}\b(?:edit|track|project|clip|scene|footage|timeline|progress|work|draft|change)s?\b|\b(?:timeline|footage|edits?)\b.{0,15}\b(?:scrambled|wiped|overwritten|gone)\b/i
+  const unusable =
+    /\b(?:(?:movie|video|file|mp4|download|export)\b.{0,24}\b(?:zero|0) bytes?|corrupt(?:ed)? (?:file|video|download|movie)|(?:video|file|mp4|movie) (?:is |was )?(?:corrupt(?:ed)?|unplayable|empty)|(?:export|download|render)\w*.{0,48}(?:stalls?|hangs?|stops? at|sits? there|stays? at))\b/i
+  if (creditLoss.test(text) || lostWork.test(text) || unusable.test(text)) return 'negative'
+  if (
+    /\b(?:undo|restore)\b.{0,25}\b(?:brought .{0,30}back|restored (?:my|the)|recovered (?:my|the))\b|\b(?:saved|opened|played|finished|completed|exported|downloaded|restored)\b.{0,32}\b(?:on (?:my |the )?first (?:try|attempt)|as (?:intended|expected|promised))\b/i.test(
+      text,
+    )
+  )
+    return 'positive'
+}
+
 function polarity(s: string) {
   const clean = normalized(s)
+  const outcome = taskOutcome(clean)
   const good =
+    outcome === 'positive' ||
     /\bno (?:more )?(?:bugs?|errors?|crashes|slowdowns?|issues?|problems?)\b/i.test(clean) ||
     positive.test(
       clean.replace(
@@ -31,14 +63,16 @@ function polarity(s: string) {
         '',
       ),
     )
-  const bad = negative.test(
-    clean
-      .replace(/(?:show(?:s|ed)?|see|tell) (?:me )?what (?:was|is) missing/gi, '')
-      .replace(
-        /\b(?:no (?:more )?(?:errors?|problems?|issues?|bugs?|crashes|slowdowns?)|not (?:bad|slow|expensive)|(?:never|didn't|did not|doesn't|does not) (?:crash\w*|fail\w*|freeze|cancel\w*|uninstall\w*|request (?:a )?refund))\b/gi,
-        '',
-      ),
-  )
+  const bad =
+    outcome === 'negative' ||
+    negative.test(
+      clean
+        .replace(/(?:show(?:s|ed)?|see|tell) (?:me )?what (?:was|is) missing/gi, '')
+        .replace(
+          /\b(?:no (?:more )?(?:errors?|problems?|issues?|bugs?|crashes|slowdowns?)|not (?:bad|slow|expensive)|(?:never|didn't|did not|doesn't|does not) (?:crash\w*|fail\w*|freeze|cancel\w*|uninstall\w*|request (?:a )?refund))\b/gi,
+          '',
+        ),
+    )
   return { good, bad }
 }
 

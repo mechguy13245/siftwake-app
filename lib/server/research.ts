@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { State } from './db'
 import type { Evidence, RecordInput, Source, Run, AnalysisInput, Decision } from '../types'
 import { expect, Problem } from './db'
-import { analyze, eventRankingChanged, validateAnalysis } from '../analysis'
+import { analyze, analysisRulesChanged, validateAnalysis } from '../analysis'
 import { normalize, configured, scan } from '../collect'
 import { SourceError } from '../connectors/records'
 import { date, iso, day } from './example'
@@ -30,7 +30,7 @@ export function windowChanged(w: State) {
     !!w.analysis &&
     ((w.analysis.generatedAt.slice(0, 10) !== date() &&
       w.analysis.findings.some((f) => f.trends.some((t) => t.alert))) ||
-      eventRankingChanged(currentInput(w), w.analysis))
+      analysisRulesChanged(currentInput(w), w.analysis))
   )
 }
 function invalidate(w: State, ids: Set<string>) {

@@ -66,7 +66,12 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
   // Keep other markets visible as context, but don't let them tip the decision
   // for the selected market, either by drowning out praise or suppressing a test.
   const marketPraise = praise.filter((r) => r.e.country === input.product.country)
-  const severe = focus.length > marketPraise.length
+  const unresolved = reports.filter(
+    (r) => r.e.country === input.product.country && r.o.sentiment === 'neutral',
+  )
+  // A neutral label can hide implicit praise or frustration. Only propose a test
+  // if the balance still holds when every uncertain report counts against it.
+  const clearMajority = focus.length > marketPraise.length + unresolved.length
   // Credits are also used for non-editing tasks. A billing complaint alone
   // does not support a proposal to change the correction workflow.
   const grounded =
@@ -76,7 +81,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
         o.excerpt,
       ),
     )
-  const test = !!topic && grounded && compelling && severe && focus.length >= 2
+  const test = !!topic && grounded && compelling && clearMajority
   const hypothesis =
     topic?.hypothesis ??
     'The comments may describe a shared obstacle. Confirm that people are trying to complete the same task.'
@@ -84,11 +89,11 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
     ? 'hold'
     : test
       ? 'test'
-      : friction.length || reports.some((r) => r.o.goal)
+      : friction.length || reports.some((r) => r.o.goal) || (unresolved.length > 0 && !marketPraise.length)
         ? 'interview'
         : 'watch'
   const confidence: Finding['confidence'] =
-    test && corroborated ? 'high' : topic && severe && focus.length >= 2 ? 'medium' : 'low'
+    test && corroborated ? 'high' : topic && clearMajority && focus.length >= 2 ? 'medium' : 'low'
   const trends = reviewTrends(input, rows, new Set(group.map((r) => r.e.id)))
   const ids = new Set(praise.map((r) => r.e.id))
   // Only contrast strictly positive accounts with a stated obstacle. A
@@ -100,6 +105,11 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
     : label(reports.length, 'feedback item') + ' with no clear complaint.'
   if (split && praise.length)
     summary += ' ' + label(praise.length, 'positive account') + ' on the same topic.'
+  if (unresolved.length && !clearMajority)
+    summary +=
+      ' Check ' +
+      label(unresolved.length, 'neutral report') +
+      ' in the focus market for missed praise or criticism.'
   if (event)
     summary += ' Related first-party count of ' + event.e.numerator + ' in ' + event.e.denominator + '.'
   else if (reports.length) summary += ' No matching first-party event.'
@@ -157,7 +167,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
   }
 }
 
-const rankingVersion = 2
+const rankingVersion = 3
 function compile(input: AnalysisInput, rows: Evidence[], observations: Observation[]): Analysis {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const groups = new Map<string, Entry[]>()
@@ -206,14 +216,11 @@ export async function analyze(input: AnalysisInput): Promise<Analysis> {
 
 // Legacy approvals survive if the visible result still matches today's rules.
 // Reuse saved topic assignments, without running inference during a read.
-export function eventRankingChanged(input: AnalysisInput, saved: Analysis) {
-  if (saved.rankingVersion === rankingVersion || !input.evidence.some((e) => e.kind === 'event')) return false
-  const atSave = { ...input, now: saved.generatedAt }
+export function analysisRulesChanged(input: AnalysisInput, saved: Analysis) {
+  if (saved.rankingVersion === rankingVersion) return false
   try {
-    return !isDeepStrictEqual(
-      saved.findings,
-      compile(atSave, authorized(atSave), saved.observations).findings,
-    )
+    validateAnalysis({ ...input, now: saved.generatedAt }, saved)
+    return false
   } catch {
     return true
   }
@@ -257,5 +264,6 @@ export function validateAnalysis(input: AnalysisInput, result: Analysis): void {
   }
   const expected = compile(input, rows, result.observations)
   if (result.rankingVersion === undefined) delete expected.rankingVersion
+  else if (result.rankingVersion === 2) expected.rankingVersion = 2
   if (!isDeepStrictEqual(result, expected)) return fail()
 }

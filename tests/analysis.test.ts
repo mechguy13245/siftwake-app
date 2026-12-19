@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { analyze, eventRankingChanged, validateAnalysis } from '../lib/analysis'
+import { analyze, analysisRulesChanged, validateAnalysis } from '../lib/analysis'
 import { organize } from '../components/analysisView'
 import { embed } from '../lib/ai/model'
 import { reviewTrends, retainsWindow } from '../lib/ai/trends'
@@ -116,7 +116,7 @@ test('studio fixtures lead to different product decisions, conflict stays visibl
       assert.match(f.summary, /7 friction reports across 3 products/)
       const old = structuredClone(a)
       delete old.rankingVersion
-      assert.equal(eventRankingChanged(input, old), false)
+      assert.equal(analysisRulesChanged(input, old), false)
       validateAnalysis(input, old)
     }
     assert.ok(f.counterIds.length > 0)
@@ -342,7 +342,7 @@ test('observed counts cannot substitute for repeated local reports about our own
   delete stale.rankingVersion
   stale.findings[0].recommendation = 'test'
   stale.findings[0].confidence = 'high'
-  assert.equal(eventRankingChanged(input, stale), true)
+  assert.equal(analysisRulesChanged(input, stale), true)
   assert.throws(() => validateAnalysis(input, stale))
   input.evidence[0].product = 'Shop'
   input.evidence[1].product = 'Shop'
@@ -354,4 +354,62 @@ test('observed counts cannot substitute for repeated local reports about our own
   assert.equal((await analyze(input)).findings[0].confidence, 'high')
   input.evidence[0].country = undefined
   assert.equal((await analyze(input)).findings[0].recommendation, 'interview')
+})
+
+test('concrete losses and recoveries preserve source spans without turning hypotheticals into facts', async () => {
+  const input = fixture([
+    'My credit balance vanished after I retried the edit.',
+    'A scene change wiped my other edits.',
+    'The video file is zero bytes.',
+    'No more surprise charges when I redo a clip.',
+    'Undo brought my original recording back.',
+    'If my credit balance vanished I would be upset.',
+    'My download failed on the first try.',
+    'Can undo recover my edits if the timeline gets wiped?',
+    'The exported video opened on the first attempt.',
+  ])
+  const a = await analyze(input)
+  validateAnalysis(input, a)
+  const labels = input.evidence.map((e) => a.observations.find((o) => o.evidenceId === e.id)!)
+  assert.deepEqual(
+    labels.map((o) => o.sentiment),
+    [
+      'negative',
+      'negative',
+      'negative',
+      'positive',
+      'positive',
+      'neutral',
+      'negative',
+      'neutral',
+      'positive',
+    ],
+  )
+  assert.equal(labels[0].barrier, input.evidence[0].text)
+  assert.equal(labels[3].benefit, input.evidence[3].text)
+  const old = structuredClone(a)
+  old.rankingVersion = 2
+  assert.equal(analysisRulesChanged(input, old), false)
+  old.observations[0].sentiment = 'neutral'
+  delete old.observations[0].barrier
+  assert.equal(analysisRulesChanged(input, old), true)
+})
+
+test('a test must still make sense if uncertain feedback hid praise', async () => {
+  const input = fixture([
+    'My export failed on the last step.',
+    'I cannot export my file.',
+    'My export failed again.',
+    'Export was easy.',
+    'I see the export menu.',
+    'My download goes to a folder.',
+  ])
+  input.evidence[2].product = 'Rival'
+  const uncertain = await analyze(input)
+  const lead = uncertain.findings[0]
+  assert.equal(lead.theme, 'Export & delivery')
+  assert.equal(lead.recommendation, 'interview')
+  assert.match(lead.summary, /Check 2 neutral reports/)
+  input.evidence[5].country = 'CA'
+  assert.equal((await analyze(input)).findings[0].recommendation, 'test')
 })

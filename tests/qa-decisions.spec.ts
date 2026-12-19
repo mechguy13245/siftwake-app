@@ -82,7 +82,7 @@ test('method, ranked sort order, supporting evidence, counterpoints and trend ta
     await button(dialog(page), 'Close dialog').click()
   }
   await expect(page.locator('.lead-insight .basis')).toContainText(
-    'US · 7 reports of friction · 2 positive · Observed barrier in 7 of 19',
+    'US · 7 reports of friction · 2 positive · 2 neutral · Observed barrier in 7 of 19',
   )
   await expect(page.locator('.lead-actions')).toContainText('13 of 37 records match')
   const quote = page.locator('.counter-quote')

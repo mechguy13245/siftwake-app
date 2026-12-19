@@ -200,7 +200,7 @@ function Basis({
   const rows = index.getRows([...finding.evidenceIds, ...finding.counterIds])
   const market = rows.filter((e) => e.country === product.country)
   const reports = market.filter((e) => e.kind !== 'event' && e.kind !== 'release')
-  const { negative, mixed, positive } = index.tally(reports, finding.theme)
+  const { negative, mixed, positive, neutral } = index.tally(reports, finding.theme)
   const event = market.find(
     (e) =>
       e.kind === 'event' &&
@@ -232,6 +232,7 @@ function Basis({
     <p className="basis">
       <strong>{product.country}</strong> · {formatCount(negative + mixed, 'report')} of friction · {positive}{' '}
       positive
+      {neutral > 0 && ' · ' + neutral + ' neutral'}
       {event && (
         <>
           {' '}
@@ -491,13 +492,15 @@ export function Brief({ data, index, view, add, openInbox, openWatch, openFindin
               Your question and alternatives guide your review. They do not change the ranking. We prioritize
               repeated problems with your app, then problems across products. A suggested test needs at least
               two reports of friction with your app and one with another product in {w.product.country}, with
-              more friction than praise on that topic.
+              more reports of friction than positive and neutral reports combined. A neutral label can mean
+              the tone was unclear.
             </p>
             <p>
               High strength means a proposed test also has a matching event with at least two observed
               occurrences of the barrier. Medium means a known topic has at least two local friction reports
-              and more friction than praise. All other findings have low strength. These labels describe
-              support for investigating a problem. They cannot predict lift.
+              and the same majority. All other findings have low strength. These labels describe support for
+              investigating a problem. They cannot predict lift. Check the original wording. The model can
+              miss implied criticism or attach it to the wrong topic.
             </p>
             <p>
               Each bar counts distinct records for that theme across markets. Negative and mixed reports count
