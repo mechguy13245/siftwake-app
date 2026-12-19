@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Account } from '../types'
 import { db, expect, isLocal, Problem } from './db'
 
-export type Identity = Account & { scope?: string; memberId?: string }
+export type Identity = Account & { scope?: string; memberId?: string; accountId?: string }
 const digest = (s: string) => createHash('sha256').update(s).digest()
 const isOwnerKey = (s: string) => {
   const secret = process.env.HELION_OWNER_KEY
@@ -97,6 +97,7 @@ async function secret() {
     .digest()
 }
 export async function session(identity: Identity) {
+  expect(identity.accountId === undefined, 'Account sessions must use the identity provider.', 403)
   return new SignJWT({
     local: identity.local,
     epoch: identity.role === 'owner' ? digest(process.env.HELION_OWNER_KEY || '').toString('hex') : '',

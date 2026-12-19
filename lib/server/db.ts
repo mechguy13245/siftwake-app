@@ -107,6 +107,8 @@ export function db() {
   }))
 }
 export type State = Workspace & {
+  // Server-assigned account ownership is part of the encrypted state, never a client field.
+  accountId?: string
   cursors: Record<string, string>
   researchRuns?: ResearchRun[]
   lastCheck?: string

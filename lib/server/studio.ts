@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { exists, expect, get, insert, list, lease, commit, Problem, type State } from './db'
 import { invite, revoke, members, type Identity } from './auth'
+import { accountId, canAccessWorkspace, initializeAccount, requireWorkspaceAccess } from './accounts'
 import { date, example, iso, blank, vidlash, day } from './example'
 import { normalize, parseCSV } from '../collect'
 import {
@@ -119,22 +120,39 @@ function overview(w: State): Overview {
   }
 }
 export async function snapshot(user: Identity, requested?: string) {
-  if (!user.scope) await initialize()
+  const ownerAccount = accountId(user)
   if (requested && user.scope) expect(user.scope === requested, 'No access to this workspace.', 403)
-  const all = await list(user.scope)
-  const id = user.scope || requested || 'demo-vidlash'
+  let defaultId = 'demo-vidlash'
+  // A request for an inaccessible workspace must not provision, purge or lease
+  // anything before access is checked. Default entry is the only bootstrap path.
+  if (!user.scope && !requested) {
+    if (ownerAccount !== undefined) defaultId = await initializeAccount(user)
+    else await initialize()
+  }
+  const all = (await list(user.scope)).filter((w) => canAccessWorkspace(user, w))
+  const id = user.scope || requested || defaultId
   let w = all.find((s) => s.id === id)
+  if (requested || ownerAccount !== undefined) requireWorkspaceAccess(user, w)
   expect(w, 'Workspace unavailable.', 404)
   if (needsPurge(w) || windowChanged(w)) {
     w = await lease(id, async () => {
       const live = await get(id)
+      requireWorkspaceAccess(user, live)
       purge(live)
       await refresh(live)
       await commit(live)
       return live
     })
   }
-  const { cursors, lastCheck, lastMonday, scheduledRuns, researchRuns, ...workspace } = w
+  const {
+    accountId: _accountId,
+    cursors,
+    lastCheck,
+    lastMonday,
+    scheduledRuns,
+    researchRuns,
+    ...workspace
+  } = w
   workspace.configStatus = Object.fromEntries(w.sources.map((s) => [s.id, approvedConfig(w, s)]))
   if (user.role !== 'owner')
     workspace.sources = workspace.sources.map((s) => ({
@@ -230,13 +248,14 @@ function changeSource(w: State, p: Record<string, unknown>) {
 
 type Params = Record<string, unknown>
 export async function execute(user: Identity, p: Params) {
+  const ownerAccount = accountId(user)
   const action = identifier.parse(p.action)
   const owner = user.role === 'owner'
   const canReview = user.role !== 'analyst'
   const canEdit = user.role !== 'reviewer'
   if (action === 'select') return { data: await snapshot(user, identifier.parse(p.id)) }
   if (action === 'create') {
-    expect(owner, 'Owner access required.', 403)
+    expect(owner && !user.scope, 'Owner access required.', 403)
     const product = project.parse({
       name: p.name,
       question: p.question,
@@ -246,16 +265,24 @@ export async function execute(user: Identity, p: Params) {
       competitors: [],
     })
     const id = randomUUID()
-    await insert(blank(id, product))
+    const workspace = blank(id, product)
+    if (ownerAccount !== undefined) workspace.accountId = ownerAccount
+    await insert(workspace)
     return { data: await snapshot(user, id), message: 'Created a private workspace.' }
   }
   const id = identifier.parse(p.workspace)
   expect(!user.scope || user.scope === id, 'No access to this workspace.', 403)
+  requireWorkspaceAccess(user, (await list(id))[0])
   let run: Run | undefined, message: string | undefined, key: string | undefined, report: string | undefined
   let savedId: string | undefined
   await lease(id, async () => {
     const w = await get(id)
+    requireWorkspaceAccess(user, w)
     expect(w.revision === p.revision, 'This workspace changed. Refresh to see its latest version.', 409)
+    expect(
+      !w.setupRequired || ['product', 'invite', 'revoke'].includes(action),
+      'Set up the product, research question and market in Watchlist first.',
+    )
     if (needsPurge(w) || windowChanged(w)) {
       purge(w)
       await refresh(w)
@@ -290,6 +317,7 @@ export async function execute(user: Identity, p: Params) {
           'Remove retained evidence for that competitor before renaming or removing it.',
         )
         w.product = next
+        delete w.setupRequired
         recompute = true
         message = 'Watchlist saved.'
         break

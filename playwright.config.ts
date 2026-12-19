@@ -29,6 +29,10 @@ export default defineConfig({
       HELION_STORAGE: '',
       HELION_OWNER_KEY: '',
       HELION_SCHEDULER: 'off',
+      SIFTWAKE_AUTH_ENABLED: '',
+      SIFTWAKE_EMAIL_AUTH_ENABLED: '',
+      SIFTWAKE_SUPABASE_URL: '',
+      SIFTWAKE_SUPABASE_PUBLISHABLE_KEY: '',
       // Keep fixtures out of external metrics and trace stores, even with local env files.
       HELION_METRICS_URL: '',
       HELION_METRICS_CA_BASE64: '',

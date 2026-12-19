@@ -147,6 +147,7 @@ export type Run = {
 export type Workspace = {
   id: string
   demo: boolean
+  setupRequired?: boolean
   product: Product
   revision: number
   sources: Source[]

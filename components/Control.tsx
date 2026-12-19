@@ -446,7 +446,12 @@ export function Control({
   importNotes,
 }: ControlProps & { target?: string; importNotes: () => void }) {
   const [view, set] = useState<View | null>(() => {
-      if (tab === 'watchlist' && target === 'project' && data.user.role !== 'reviewer')
+      if (
+        tab === 'watchlist' &&
+        !data.workspace.setupRequired &&
+        target === 'project' &&
+        data.user.role !== 'reviewer'
+      )
         return { type: 'project' }
       const source = data.workspace.sources.find((s) => s.id === target)
       return tab === 'sources' && data.user.role === 'owner' && source ? { type: 'policy', source } : null
@@ -484,7 +489,27 @@ export function Control({
   return (
     <div className="controls">
       {!view && <ErrorText message={error} />}
-      {tab === 'watchlist' && (
+      {tab === 'watchlist' && w.setupRequired && (
+        <Panel title="Set up your research">
+          <div className="ctrl-body">
+            <p>
+              Your private workspace is ready. Choose your product, market and research question before adding
+              evidence or connecting a source.
+            </p>
+            {data.user.role !== 'reviewer' ? (
+              <ProjectForm
+                product={p}
+                locked={false}
+                busy={busy}
+                save={(product) => perform('product', { product })}
+              />
+            ) : (
+              <p>Ask the workspace owner to complete this setup.</p>
+            )}
+          </div>
+        </Panel>
+      )}
+      {tab === 'watchlist' && !w.setupRequired && (
         <>
           <Panel
             title="Research focus"

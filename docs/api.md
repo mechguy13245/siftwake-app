@@ -4,6 +4,10 @@ The browser talks only to the same origin. Return values and inputs are describe
 
 ## Session and scope
 
+`GET /api/auth` reports `enabled` and `emailEnabled`; the hosted release enables Google and disables email/password. `POST /api/auth` with `{ "action": "google" }` returns an OAuth URL and sets a private PKCE cookie. `/auth/callback` exchanges the provider code and redirects to the studio. Tokens stay in Siftwake-specific host-only HttpOnly cookies; the browser never receives tokens in JSON or stores them in local storage. Other email actions and callbacks require a separate explicit email feature flag.
+
+On each account request, the server verifies the identity with the provider and restricts every workspace operation to that account. Initial sign-in creates an empty workspace once, including under concurrent requests. `setupRequired` remains true until Watchlist saves a valid product, country and research question. Legacy owner keys see only the original studio portfolio; analyst/reviewer keys retain their assigned workspace. Sign-out revokes only the current provider session. Provider account IDs and storage ownership fields are never included in snapshots.
+
 `GET /api/studio` returns a snapshot of the active workspace. Use `?workspace=ID` for a particular project. A scoped account always opens its assigned project. Only the owner receives portfolio summaries across workspaces and the selected project's member list. The server omits stored feed cursors and credentials. Configuration keys and agreement references are hidden from members.
 
 `POST /api/studio` requires JSON. Most actions need the current workspace ID and revision. An example request to reanalyze the sample before any changes follows.

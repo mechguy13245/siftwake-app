@@ -15,7 +15,6 @@ import {
   Focus,
   Layers,
   LoaderCircle,
-  ArrowUpRight,
   LogOut,
   LockKeyhole,
   Menu,
@@ -31,6 +30,7 @@ import { CountryField } from '../components/CountryField'
 import { Control } from '../components/Control'
 import { Portfolio } from '../components/Portfolio'
 import { Pricing } from '../components/Pricing'
+import { AccountAuth, AuthShell } from '../components/AccountAuth'
 import {
   EvidenceSaveNotice,
   EvidenceDetails,
@@ -176,7 +176,9 @@ export default function Page() {
         opened.current = snapshot.workspace.id
         if (!snapshot.workspaces.some((ws) => ws.id === storedWorkspace())) rememberWorkspace()
         else if (active) rememberWorkspace(snapshot.workspace.id)
-        writeRoute(currentTab(), snapshot.workspace.id, routeFilter(snapshot.workspace), true)
+        const initialTab = snapshot.workspace.setupRequired ? 'watchlist' : currentTab()
+        writeRoute(initialTab, snapshot.workspace.id, routeFilter(snapshot.workspace), true)
+        setTab(initialTab)
         setData(snapshot)
         setLocal(snapshot.user.local)
       } catch (e) {
@@ -195,6 +197,49 @@ export default function Page() {
       controller.abort()
     }
   }, [])
+  useEffect(() => {
+    if (loading || problem) return
+    const controller = new AbortController()
+    let checking = false
+    const signature = (snapshot: Snapshot) =>
+      JSON.stringify({
+        user: snapshot.user,
+        workspace: snapshot.workspace.id,
+        access: snapshot.workspaces.map((workspace) => workspace.id).sort(),
+      })
+    const checkSession = async () => {
+      if (document.visibilityState !== 'visible' || checking) return
+      checking = true
+      try {
+        const response = await fetch(
+          '/api/studio' + (data ? '?workspace=' + encodeURIComponent(data.workspace.id) : ''),
+          {
+            cache: 'no-store',
+            signal: controller.signal,
+          },
+        )
+        if ([401, 403, 404].includes(response.status)) {
+          if (data) location.reload()
+          return
+        }
+        if (response.ok) {
+          const snapshot: Snapshot = await response.json()
+          if (!data || signature(snapshot) !== signature(data)) location.reload()
+        }
+      } catch {
+        // A temporary network error must not discard a draft. The server still checks every action.
+      } finally {
+        checking = false
+      }
+    }
+    window.addEventListener('focus', checkSession)
+    document.addEventListener('visibilitychange', checkSession)
+    return () => {
+      controller.abort()
+      window.removeEventListener('focus', checkSession)
+      document.removeEventListener('visibilitychange', checkSession)
+    }
+  }, [data, loading, problem])
   useEffect(() => {
     if (notice) {
       const timer = setTimeout(() => setNotice(''), 4600)
@@ -263,9 +308,10 @@ export default function Page() {
         try {
           localStorage.setItem('helion.sessionChanged', String(Date.now()))
         } catch {}
-      if (['create', 'select', 'logout'].includes(action)) go('brief')
+      if (['create', 'select', 'logout'].includes(action))
+        go(r.data?.workspace.setupRequired ? 'watchlist' : 'brief')
       if ((action === 'login' || action === 'local') && r.data)
-        go(currentTab(), routeFilter(r.data.workspace))
+        go(r.data.workspace.setupRequired ? 'watchlist' : currentTab(), routeFilter(r.data.workspace))
       if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
       else if (r.message || successes[action]) setNotice(r.message || successes[action])
       return r
@@ -328,30 +374,11 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
     )
   }
   return (
-    <main className="sign-in">
-      <aside className="sign-art" aria-label="Siftwake">
-        <a className="home" href="https://siftwake.vercel.app/" aria-label="Siftwake home">
-          <Brand />
-        </a>
-        <div>
-          <p className="sign-title">
-            Know what to
-            <br />
-            <em>build next.</em>
-          </p>
-          <p className="sign-copy">
-            Compare competitor feedback, check the evidence and choose your next experiment.
-          </p>
-        </div>
-      </aside>
-      <section className="auth">
-        <a className="mobile-home" href="https://siftwake.vercel.app/" aria-label="Siftwake home">
-          <Brand />
-        </a>
-        <h1>Studio sign in</h1>
+    <AuthShell title="Studio sign in">
+      <AccountAuth mode="login">
         <p className="muted">
-          Invite only. Ask your studio owner for an access key. If you lost yours, ask them to replace it in
-          Settings.
+          Joining an existing workspace? Use the access key from its owner. If you lost yours, ask them to
+          replace it in Settings.
         </p>
         <form
           className="stack"
@@ -380,20 +407,8 @@ function Login({ act, busy, local }: { act: Act; busy: boolean; local: boolean }
             </button>
           )}
         </form>
-        <a className="sample-link" href="https://siftwake.vercel.app/#brief">
-          Explore the sample brief <ArrowUpRight size={15} />
-        </a>
-        <a className="sample-link" href="/pricing">
-          View pricing <ArrowRight size={15} />
-        </a>
-        <p className="footnote muted">
-          Starting your own studio?{' '}
-          <a className="inline-link" href="https://github.com/mechguy13245/siftwake-app#readme">
-            Set up Siftwake locally
-          </a>
-        </p>
-      </section>
-    </main>
+      </AccountAuth>
+    </AuthShell>
   )
 }
 
@@ -439,7 +454,10 @@ function Studio({
     setSavedId('')
     setEditor(next)
   }
-  const add = () => openEditor({ mode: 'new' })
+  const add = () => {
+    if (w.setupRequired) navigate('watchlist')
+    else openEditor({ mode: 'new' })
+  }
   const openFinding = (f: Finding) => {
     setLogging(false)
     setFinding(f)
@@ -460,6 +478,10 @@ function Studio({
     document.getElementById('main-content')?.focus({ preventScroll: true })
   })
   const navigate = (next: Tab, filters: Filter = {}, target?: string) => {
+    if (w.setupRequired && !['watchlist', 'settings', 'pricing'].includes(next)) {
+      next = 'watchlist'
+      target = undefined
+    }
     close()
     setError('')
     setEditor(undefined)
@@ -805,6 +827,10 @@ function Studio({
               busy={busy}
               target={controlTarget}
               importNotes={() => {
+                if (w.setupRequired) {
+                  navigate('watchlist')
+                  return
+                }
                 navigate('evidence')
                 setEditor({ mode: 'new' })
               }}

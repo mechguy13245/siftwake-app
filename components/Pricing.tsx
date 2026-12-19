@@ -13,8 +13,8 @@ export function Pricing() {
       <div className={styles.notice}>
         <strong>Planned subscriptions</strong>
         <p>
-          Prices are in USD per month. Checkout is not available yet. The hosted studio remains invite only;
-          viewing a plan does not start a subscription or change your access.
+          Prices are in USD per month. Checkout is not available yet. You can create a studio account with
+          Google. Viewing a plan does not start a subscription or change your access.
         </p>
       </div>
       <div className={styles.grid}>
