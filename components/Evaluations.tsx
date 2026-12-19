@@ -140,6 +140,63 @@ export function Evaluations({ diagnostics, sample }: { diagnostics: Diagnostics;
         )}
       </div>
       <div className="ctrl-body">
+        <section className="eval-discovery" aria-labelledby="discovery-evaluation-title">
+          <h3 id="discovery-evaluation-title">Website discovery and monitoring</h3>
+          {diagnostics.discoveryRuns?.length ? (
+            <>
+              <p className="footnote">
+                Latest 20 runs. Source checks verify grounding, not whether a competitor is the best match for
+                your business.
+              </p>
+              {diagnostics.discoveryRuns.map((run, index) => (
+                <details key={run.traceId} className="eval-discovery-run" open={index === 0 || undefined}>
+                  <summary>
+                    {run.operation === 'discovery' ? 'Competitor search' : 'Website monitoring'} ·{' '}
+                    {formatDate(run.startedAt, true, true)} · {run.status} · {elapsed(run.durationMs)}
+                  </summary>
+                  <div className="stack">
+                    {run.failureCode && (
+                      <p>
+                        Reason: <code>{run.failureCode}</code>
+                        {run.failureStage && (
+                          <>
+                            {' '}
+                            · Stage: <code>{run.failureStage}</code>
+                          </>
+                        )}
+                      </p>
+                    )}
+                    <ul>
+                      {run.stages.map((stage, i) => (
+                        <li key={stage.stage + i}>
+                          {stage.stage.replaceAll('_', ' ')}: {stage.status} · {elapsed(stage.durationMs)}
+                          {stage.metrics.acceptedCount !== undefined && (
+                            <> · {stage.metrics.acceptedCount} accepted competitors</>
+                          )}
+                          {stage.metrics.rejectedCount ? (
+                            <> · {stage.metrics.rejectedCount} unsupported details omitted</>
+                          ) : null}
+                          {stage.metrics.failedPageCount ? (
+                            <> · {stage.metrics.failedPageCount} unreadable pages</>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                    <p>
+                      {exportLabels[run.exportState]} · <code>{run.traceId}</code>
+                    </p>
+                    {run.exportState === 'flushed' && (
+                      <p className="footnote">Use this ID in Mastra to confirm receipt.</p>
+                    )}
+                  </div>
+                </details>
+              ))}
+            </>
+          ) : (
+            <p>No website research has run in this workspace yet.</p>
+          )}
+        </section>
+        <h3>Evidence analysis</h3>
         {latest ? (
           <>
             <div className="eval-caption">

@@ -111,6 +111,7 @@ export type State = Workspace & {
   accountId?: string
   discoverySnapshots?: import('../discovery/types').SiteSnapshot[]
   discoveryAttempts?: string[]
+  discoveryRuns?: import('../mastra/discovery').DiscoveryDiagnostics[]
   discoveryTargets?: { product: string; url: string }[]
   cursors: Record<string, string>
   researchRuns?: ResearchRun[]

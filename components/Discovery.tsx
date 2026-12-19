@@ -53,6 +53,7 @@ export function Discovery({
   children?: ReactNode
 }) {
   const discovery = data.workspace.discovery
+  const latestRun = data.diagnostics?.discoveryRuns?.[0]
   const [url, setUrl] = useState(() => suggestedWebsite(data))
   const [error, setError] = useState('')
   const [working, setWorking] = useState('')
@@ -161,13 +162,30 @@ export function Discovery({
             <div className={styles.warning} role="status">
               <strong>
                 {discovery.status === 'failed'
-                  ? 'Research needs another try'
-                  : 'Some sources could not be checked'}
+                  ? discovery.lastDiscovered
+                    ? 'Website checks could not complete'
+                    : 'Research needs another try'
+                  : 'Research has limited coverage'}
               </strong>
               <p>
                 {discovery.error ||
                   'The results below cover the sources that responded. Check source coverage before using them.'}
               </p>
+              {canEdit && latestRun && (
+                <details>
+                  <summary>Research details</summary>
+                  <p>
+                    {latestRun.failureStage ? 'Stage: ' + latestRun.failureStage + '. ' : ''}
+                    {latestRun.failureCode ? 'Reason: ' + latestRun.failureCode + '. ' : ''}
+                    Trace: <code>{latestRun.traceId}</code>.{' '}
+                    {latestRun.exportState === 'flushed'
+                      ? 'Submitted to Mastra; receipt can be checked with this ID.'
+                      : latestRun.exportState === 'failed'
+                        ? 'Mastra export failed. Diagnostics are saved in this workspace.'
+                        : 'Diagnostics are saved in this workspace; cloud export is not configured.'}
+                  </p>
+                </details>
+              )}
             </div>
           )}
 
@@ -185,6 +203,21 @@ export function Discovery({
                 <p className={styles.audience}>
                   <strong>For:</strong> {discovery.profile.audience}
                 </p>
+              )}
+              {discovery.targetSource === 'indexed' && (
+                <p className={styles.audience}>
+                  Identified from indexed official sources. The direct page did not provide enough usable
+                  product information.
+                </p>
+              )}
+              {!!discovery.profile.citations?.length && (
+                <div className={styles.citations}>
+                  {discovery.profile.citations.map((citation) => (
+                    <SourceLink key={citation.url} url={citation.url}>
+                      {citation.title || 'Official source'}
+                    </SourceLink>
+                  ))}
+                </div>
               )}
             </div>
           </section>
@@ -208,7 +241,7 @@ export function Discovery({
                 <button
                   type="button"
                   className="btn"
-                  disabled={busy}
+                  disabled={busy || (discovery.status === 'failed' && !discovery.lastDiscovered)}
                   onClick={() => void run('discoveryRefresh')}
                 >
                   <RefreshCw size={14} aria-hidden /> Check for changes
@@ -216,7 +249,7 @@ export function Discovery({
                 <button
                   type="button"
                   className="btn"
-                  disabled={busy}
+                  disabled={busy || (discovery.status === 'failed' && !discovery.lastDiscovered)}
                   onClick={() => void run('discoveryMonitor', { enabled: !discovery.monitoring })}
                 >
                   {discovery.monitoring ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />}
@@ -260,6 +293,20 @@ export function Discovery({
                         </SourceLink>
                       ))}
                     </div>
+                    {competitor.domainVerification && (
+                      <p className={styles.checked}>
+                        {competitor.domainVerification.status === 'directory_match' &&
+                        competitor.domainVerification.source ? (
+                          <>
+                            Website also listed in{' '}
+                            <SourceLink url={competitor.domainVerification.source}>Wikidata</SourceLink>. This
+                            supports the match but does not prove ownership.
+                          </>
+                        ) : (
+                          'Suggested website; no unambiguous company-directory match was found.'
+                        )}
+                      </p>
+                    )}
                     <p className={styles.checked}>
                       {competitor.error
                         ? 'Website check: ' + competitor.error

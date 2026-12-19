@@ -44,6 +44,7 @@ function research(): Discovery {
         reason: 'This fixture represents a related sensor-data product.',
         relationship: 'direct',
         citations: [{ url: 'https://example.org/product', title: 'Signal Archive product page' }],
+        domainVerification: { status: 'unverified' },
         checkedAt,
       },
     ],
@@ -128,6 +129,9 @@ test('a domain starts website research with a real waiting state and cited, date
     'href',
     'https://example.org/product',
   )
+  await expect(
+    page.getByText('Suggested website; no unambiguous company-directory match was found.'),
+  ).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Pricing requires a sales conversation' })).toBeVisible()
   await expect(page.getByText('No changes recorded yet.', { exact: false })).toBeVisible()
   for (const name of ['Reddit feedback', 'Meta ads']) {
@@ -164,6 +168,73 @@ test('a failed scan keeps the domain and allows a useful retry', async ({ page }
   await expect(page.getByRole('heading', { name: 'Your competitive landscape' })).toBeVisible()
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0)
   expect(calls).toBe(2)
+})
+
+test('saved failures expose safe owner diagnostics and indexed results show their official sources', async ({
+  page,
+}) => {
+  const state = account()
+  state.workspace.discovery = {
+    ...research(),
+    status: 'failed',
+    monitoring: false,
+    competitors: [],
+    observations: [],
+    error: 'We could not verify what this website offers from public product sources.',
+  }
+  state.diagnostics = {
+    mastra: true,
+    gateway: false,
+    supabase: false,
+    scheduler: 'off',
+    history: 'workspace',
+    runs: [],
+    discoveryRuns: [
+      {
+        traceId: 'a'.repeat(32),
+        operation: 'discovery',
+        startedAt: checkedAt,
+        finishedAt: checkedAt,
+        durationMs: 12000,
+        status: 'failed',
+        failureCode: 'target_unverified',
+        failureStage: 'report_validation',
+        exportState: 'flushed',
+        droppedStages: 0,
+        stages: [],
+      },
+    ],
+  }
+  await serve(page, state, async (route) => {
+    state.workspace.discovery = {
+      ...research(),
+      targetSource: 'indexed',
+      lastDiscovered: checkedAt,
+      profile: {
+        ...research().profile,
+        citations: [{ url: 'https://xpectraflow.com/product', title: 'Official Xpectra product source' }],
+      },
+    }
+    return route.fulfill({ json: { data: state } })
+  })
+  await page.goto('/')
+  await page.getByText('Research details', { exact: true }).click()
+  await expect(page.getByText('a'.repeat(32), { exact: true })).toBeVisible()
+  await expect(page.getByText('Stage: report_validation.', { exact: false })).toContainText(
+    'Reason: target_unverified',
+  )
+  await expect(button(page, 'Check for changes')).toBeDisabled()
+  await expect(button(page, 'Resume monitoring')).toBeDisabled()
+  await button(page, 'Find competitors again').click()
+  await expect(page.getByText('Identified from indexed official sources.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Official Xpectra product source' })).toHaveAttribute(
+    'href',
+    'https://xpectraflow.com/product',
+  )
+  state.user.role = 'analyst'
+  delete state.diagnostics
+  await page.reload()
+  await expect(page.getByText('Research details', { exact: true })).toHaveCount(0)
 })
 
 test('switching workspaces clears the previous website draft and scan error', async ({ page }) => {

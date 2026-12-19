@@ -5,6 +5,7 @@ import type { Discovery, DiscoveryCoverage, SiteChange, SiteSnapshot } from '../
 import { expect, type State } from './db'
 import { day } from './example'
 import { approvedConfig } from './research'
+import { withDiscoveryTrace, discoveryFailureCode, type DiscoveryDiagnostics } from '../mastra/discovery'
 
 type Dependencies = {
   read?: typeof readSite
@@ -19,6 +20,13 @@ const safeError = (error: unknown) =>
   error instanceof SiteReadError || error instanceof CompetitorResearchError
     ? error.message
     : 'This source could not be checked. Please try again later.'
+
+function recordDiscovery(w: State, run: DiscoveryDiagnostics) {
+  w.discoveryRuns = [
+    run,
+    ...(w.discoveryRuns || []).filter((item) => Date.parse(item.startedAt) > Date.now() - 30 * day),
+  ].slice(0, 20)
+}
 
 // Account-wide reservations are saved under a separate account lease before any
 // paid request. Failed attempts count too, including requests interrupted by a restart.
@@ -70,9 +78,9 @@ function coverage(w: State, successful: number, attempted: number): DiscoveryCov
     {
       id: 'search',
       label: 'Competitor discovery',
-      status: d.lastDiscovered ? 'active' : 'blocked',
+      status: d.lastDiscovered ? (d.researchStatus === 'partial' ? 'partial' : 'active') : 'blocked',
       detail: d.lastDiscovered
-        ? `Live web search last completed ${d.lastDiscovered.slice(0, 10)}. Use “Find competitors again” to refresh the landscape. Daily monitoring checks the saved websites without repeating AI searches.`
+        ? `Live web search last completed ${d.lastDiscovered.slice(0, 10)}. ${d.researchStatus === 'partial' ? 'Some competitor details could not be verified; only supported results are shown. ' : ''}${d.targetSource === 'indexed' ? 'Your product was identified from indexed official sources because its website could not be read directly. ' : ''}Use “Find competitors again” to refresh the landscape. Daily monitoring checks the saved websites without repeating AI searches.`
         : 'A grounded competitor search has not completed yet.',
     },
     {
@@ -186,10 +194,19 @@ function savePages(w: State, results: ReadResult[], now: number, reset = false) 
   }
   const successful = results.filter((result) => result.page).length
   d.coverage = coverage(w, successful, results.length)
-  d.status = successful === results.length ? 'ready' : successful ? 'partial' : 'failed'
+  d.status =
+    successful === results.length
+      ? d.researchStatus === 'partial'
+        ? 'partial'
+        : 'ready'
+      : successful
+        ? 'partial'
+        : 'failed'
   d.error =
     successful === results.length
-      ? undefined
+      ? d.researchStatus === 'partial'
+        ? 'Some competitor details could not be verified. The supported results are shown below.'
+        : undefined
       : `${results.length - successful} monitored page${results.length - successful === 1 ? '' : 's'} could not be read. Earlier observations remain dated to their original check; failed reads do not count as changes.`
   d.lastChecked = instant(now)
   d.nextCheck = d.monitoring ? instant(now + day) : undefined
@@ -225,87 +242,151 @@ export async function discover(w: State, input: string, dependencies: Dependenci
   const url = normalizeSiteUrl(input)
   const previous = w.discovery
   const reset = !previous || !sameSite(previous.url, url)
-  try {
-    const target = await read(url)
-    const result = await research(target)
-    const productName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-    if (
-      (w.evidence.length || w.sources.some((s) => s.provider !== 'manual')) &&
-      productName(w.product.name) !== productName(result.profile.name)
-    )
-      throw new SiteReadError(
-        'This website identifies a different product from the one linked to your evidence or feeds. Start a new workspace for this product.',
-      )
-    const competitors = result.competitors.slice(0, 5)
-    const homes: ReadResult[] = [
-      { product: result.profile.name, url, page: target },
-      ...(await readPages(
-        competitors.map((c) => ({ product: c.name, url: c.url })),
-        read,
-      )),
-    ]
-    // Follow one useful pricing/product/release page per site, at most four in total.
-    const extra = homes
-      .flatMap((home) => {
-        const links = home.page?.links || []
-        const link =
-          links.find((link) => /\/(?:pricing|plans)(?:\/|$)/i.test(new URL(link.url).pathname)) ||
-          links.find((link) =>
-            /\/(?:product|products|features|changelog|releases|updates)(?:\/|$)/i.test(
-              new URL(link.url).pathname,
-            ),
+  await withDiscoveryTrace(
+    'discovery',
+    async (trace) => {
+      try {
+        let target: SitePage
+        let targetError: string | undefined
+        try {
+          target = await trace.stage('target_read', async (stage) => {
+            const page = await read(url)
+            stage.metrics({ pageCount: 1 })
+            return page
+          })
+        } catch (error) {
+          targetError = safeError(error)
+          // A restricted or unreadable website is not a license to bypass it. Search
+          // must independently establish the product from indexed official sources.
+          target = { url, title: host(url), description: '', text: '', links: [], fetchedAt: instant(now) }
+        }
+        const result = await research(target, { trace })
+        const productName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+        if (
+          (w.evidence.length || w.sources.some((s) => s.provider !== 'manual')) &&
+          productName(w.product.name) !== productName(result.profile.name)
+        )
+          await trace.stage(
+            'report_validation',
+            async () => {
+              throw Object.assign(
+                new SiteReadError(
+                  'This website identifies a different product from the one linked to your evidence or feeds. Start a new workspace for this product.',
+                ),
+                { code: 'profile_unverified' },
+              )
+            },
+            'profile_unverified',
           )
-        return link && !homes.some((item) => item.url === link.url)
-          ? [{ product: home.product, url: link.url }]
-          : []
-      })
-      .slice(0, 4)
-    const pages = [...homes, ...(await readPages(extra, read))]
-    w.discovery = {
-      url,
-      profile: result.profile,
-      competitors,
-      status: 'ready',
-      monitoring: previous?.lastDiscovered ? previous.monitoring : true,
-      observations: result.observations.map((observation) => ({
-        ...observation,
-        id: randomUUID(),
-        observedAt: instant(now),
-      })),
-      changes: reset ? [] : previous.changes,
-      coverage: [],
-      lastChecked: instant(now),
-      lastDiscovered: instant(now),
-    }
-    savePages(w, pages, now, reset)
-    updateWatchlist(w)
-  } catch (error) {
-    // A failed rescan never replaces a previously verified landscape or baseline.
-    if (previous?.lastDiscovered) {
-      previous.error = safeError(error)
-      previous.status = 'partial'
-    } else {
-      w.discovery = {
-        url,
-        status: 'failed',
-        profile: {
-          name: host(url),
+        const competitors = result.competitors.slice(0, 5)
+        const homes: ReadResult[] = await trace.stage('competitor_read', async (stage) => {
+          const results: ReadResult[] = [
+            {
+              product: result.profile.name,
+              url,
+              ...(targetError ? { error: targetError } : { page: target }),
+            },
+            ...(await readPages(
+              competitors.map((c) => ({ product: c.name, url: c.url })),
+              read,
+            )),
+          ]
+          stage.metrics({
+            pageCount: results.filter((item) => item.page).length,
+            failedPageCount: results.filter((item) => !item.page).length,
+          })
+          if (results.some((item) => !item.page)) stage.failed('read_failed')
+          return results
+        })
+        // Follow one useful pricing/product/release page per site, at most four in total.
+        const extra = homes
+          .flatMap((home) => {
+            const links = home.page?.links || []
+            const link =
+              links.find((link) => /\/(?:pricing|plans)(?:\/|$)/i.test(new URL(link.url).pathname)) ||
+              links.find((link) =>
+                /\/(?:product|products|features|changelog|releases|updates)(?:\/|$)/i.test(
+                  new URL(link.url).pathname,
+                ),
+              )
+            return link && !homes.some((item) => item.url === link.url)
+              ? [{ product: home.product, url: link.url }]
+              : []
+          })
+          .slice(0, 4)
+        const pages = [
+          ...homes,
+          ...(extra.length
+            ? await trace.stage('competitor_read', async (stage) => {
+                const results = await readPages(extra, read)
+                stage.metrics({
+                  pageCount: results.filter((item) => item.page).length,
+                  failedPageCount: results.filter((item) => !item.page).length,
+                })
+                if (results.some((item) => !item.page)) stage.failed('read_failed')
+                return results
+              })
+            : []),
+        ]
+        w.discovery = {
           url,
-          summary: 'Research has not completed yet.',
-          category: 'Not yet identified',
-          audience: '',
-        },
-        competitors: [],
-        observations: [],
-        changes: [],
-        coverage: [],
-        monitoring: false,
-        lastChecked: instant(now),
-        error: safeError(error),
+          profile: result.profile,
+          competitors,
+          status: 'ready',
+          monitoring: previous?.lastDiscovered ? previous.monitoring : true,
+          observations: result.observations.map((observation) => ({
+            ...observation,
+            id: randomUUID(),
+            observedAt: instant(now),
+          })),
+          changes: reset ? [] : previous.changes,
+          coverage: [],
+          lastChecked: instant(now),
+          lastDiscovered: instant(now),
+          targetSource: result.diagnostics?.targetSource || (targetError ? 'indexed' : 'website'),
+          researchStatus: result.diagnostics?.status === 'partial' ? 'partial' : 'complete',
+        }
+        savePages(w, pages, now, reset)
+        // A verified search remains useful even if every direct website read is
+        // restricted. It has no monitoring baseline until a page can be read.
+        if (w.discovery.status === 'failed') w.discovery.status = 'partial'
+        if (w.discovery.status === 'partial')
+          trace.outcome('partial', pages.some((item) => !item.page) ? 'read_failed' : 'research_partial')
+        updateWatchlist(w)
+      } catch (error) {
+        trace.outcome(
+          'failed',
+          discoveryFailureCode(error, error instanceof SiteReadError ? 'read_failed' : 'internal_error'),
+        )
+        // A failed rescan never replaces a previously verified landscape or baseline.
+        if (previous?.lastDiscovered) {
+          previous.error = safeError(error)
+          previous.status = 'partial'
+        } else {
+          w.discovery = {
+            url,
+            status: 'failed',
+            profile: {
+              name: host(url),
+              url,
+              summary: 'Research has not completed yet.',
+              category: 'Not yet identified',
+              audience: '',
+            },
+            competitors: [],
+            observations: [],
+            changes: [],
+            coverage: [],
+            monitoring: false,
+            lastChecked: instant(now),
+            error: safeError(error),
+          }
+          w.discovery.coverage = coverage(w, 0, 1)
+        }
       }
-      w.discovery.coverage = coverage(w, 0, 1)
-    }
-  }
+    },
+    (run) => recordDiscovery(w, run),
+  )
 }
 
 export async function checkDiscovery(w: State, dependencies: Dependencies = {}) {
@@ -323,6 +404,26 @@ export async function checkDiscovery(w: State, dependencies: Dependencies = {}) 
   const homes = all.filter((page) => page.url === d.url || d.competitors.some((c) => c.url === page.url))
   const secondary = all.filter((page) => !homes.includes(page))
   const read = dependencies.read || readSite
-  const results = [...(await readPages(homes, read)), ...(await readPages(secondary, read))]
-  savePages(w, results, now)
+  await withDiscoveryTrace(
+    'monitoring',
+    async (trace) => {
+      const results = await trace.stage('monitoring_read', async (stage) => {
+        const items = [...(await readPages(homes, read)), ...(await readPages(secondary, read))]
+        stage.metrics({
+          pageCount: items.filter((item) => item.page).length,
+          failedPageCount: items.filter((item) => !item.page).length,
+        })
+        if (items.some((item) => !item.page)) stage.failed('read_failed')
+        return items
+      })
+      await trace.stage('change_detection', async (stage) => {
+        const previousIds = new Set(d.changes.map((change) => change.id))
+        savePages(w, results, now)
+        stage.metrics({ changeCount: d.changes.filter((change) => !previousIds.has(change.id)).length })
+      })
+      const failed = results.filter((item) => !item.page).length
+      if (failed) trace.outcome(failed === results.length ? 'failed' : 'partial', 'read_failed')
+    },
+    (run) => recordDiscovery(w, run),
+  )
 }

@@ -151,6 +151,7 @@ export async function snapshot(user: Identity, requested?: string) {
     accountId: _accountId,
     discoverySnapshots: _discoverySnapshots,
     discoveryAttempts: _discoveryAttempts,
+    discoveryRuns: _discoveryRuns,
     discoveryTargets: _discoveryTargets,
     cursors,
     lastCheck,

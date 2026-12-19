@@ -207,6 +207,105 @@ test('website comparisons ignore whitespace and show removed text', async () => 
   assert.match(removed!.after, /no longer present/)
 })
 
+test('an unreadable target uses grounded indexed research without creating a false website baseline', async () => {
+  const w = workspace()
+  let searches = 0
+  await discover(w, report.profile.url, {
+    now: () => now,
+    read: async (url) => {
+      if (url === report.profile.url) throw new SiteReadError('The website restricts automated access.')
+      return page(url)
+    },
+    research: async (target) => {
+      searches++
+      assert.equal(target.text, '')
+      assert.equal(target.url, report.profile.url)
+      return {
+        ...structuredClone(report),
+        profile: {
+          ...report.profile,
+          citations: [{ url: report.profile.url, title: 'Official SensorWorks product source' }],
+        },
+      }
+    },
+  })
+  assert.equal(searches, 1)
+  assert.equal(w.discovery?.targetSource, 'indexed')
+  assert.equal(w.discovery?.status, 'partial')
+  assert.equal(w.discovery?.monitoring, true)
+  assert.equal(
+    w.discoverySnapshots?.some((item) => item.url === report.profile.url),
+    false,
+  )
+  assert.equal(
+    w.discoveryTargets?.some((item) => item.url === report.profile.url),
+    true,
+  )
+  assert.match(w.discovery!.coverage.find((item) => item.id === 'search')!.detail, /indexed official/)
+  assert.equal(w.discoveryRuns?.length, 1)
+  assert.equal(w.discoveryRuns![0].status, 'partial')
+  assert.equal(w.discoveryRuns![0].stages[0].failureCode, 'read_failed')
+  assert.equal(w.discoveryRuns![0].failureStage, 'competitor_read')
+  assert.doesNotMatch(JSON.stringify(w.discoveryRuns), /sensorworks|testlab|restricts automated/i)
+})
+
+test('unverified indexed targets fail honestly and safe diagnostics survive caught failures', async () => {
+  const w = workspace()
+  await discover(w, report.profile.url, {
+    read: async () => {
+      throw new SiteReadError('Unavailable')
+    },
+    research: async (_site, options) => {
+      return options!.trace!.stage('report_validation', async () => {
+        throw new CompetitorResearchError('target_unverified')
+      })
+    },
+    now: () => now,
+  })
+  assert.equal(w.discovery?.status, 'failed')
+  assert.equal(w.discovery?.lastDiscovered, undefined)
+  assert.equal(w.discoverySnapshots, undefined)
+  assert.equal(w.discovery?.monitoring, false)
+  assert.match(w.discovery!.error!, /could not verify/)
+  const run = w.discoveryRuns![0]
+  assert.equal(run.status, 'failed')
+  assert.equal(run.failureCode, 'target_unverified')
+  assert.equal(run.failureStage, 'report_validation')
+  assert.match(run.traceId, /^[a-f0-9]{32}$/)
+  assert.equal(
+    run.stages.find((item) => item.stage === 'report_validation')?.failureCode,
+    'target_unverified',
+  )
+})
+
+test('monitoring and discovery retain only twenty safe owner diagnostic runs', async () => {
+  const w = workspace()
+  await discover(w, report.profile.url, {
+    read: async (url) => page(url),
+    research: async () => structuredClone(report),
+    now: () => now,
+  })
+  for (let i = 0; i < 21; i++)
+    await checkDiscovery(w, { read: async (url) => page(url), now: () => now + i * day })
+  assert.equal(w.discoveryRuns?.length, 20)
+  assert.ok(w.discoveryRuns!.every((item) => item.operation === 'monitoring'))
+  assert.ok(w.discoveryRuns!.every((item) => item.stages.some((stage) => stage.stage === 'change_detection')))
+})
+
+test('successful monitoring does not inherit an earlier search warning as a new read failure', async () => {
+  const w = workspace()
+  await discover(w, report.profile.url, {
+    read: async (url) => page(url),
+    research: async () => structuredClone(report),
+    now: () => now,
+  })
+  w.discovery!.researchStatus = 'partial'
+  await checkDiscovery(w, { read: async (url) => page(url), now: () => now + day })
+  assert.equal(w.discovery?.status, 'partial')
+  assert.equal(w.discoveryRuns![0].status, 'success')
+  assert.equal(w.discoveryRuns![0].failureCode, undefined)
+})
+
 test('discovery cannot relabel a product already linked to imported feeds', async () => {
   const w = workspace()
   w.product.name = 'Existing research product'
@@ -300,8 +399,21 @@ test('new actions respect workspace ownership and raw page storage never enters 
   }
   assert.deepEqual(await get(w.id), before)
   const result = await snapshot(owner, w.id)
-  for (const field of ['accountId', 'discoverySnapshots', 'discoveryAttempts', 'discoveryTargets'])
+  for (const field of [
+    'accountId',
+    'discoverySnapshots',
+    'discoveryAttempts',
+    'discoveryTargets',
+    'discoveryRuns',
+  ])
     assert.equal(field in result.workspace, false)
+  assert.equal(result.diagnostics?.discoveryRuns?.length, 1)
+  const analystSnapshot = await snapshot(
+    { name: 'Analyst', role: 'analyst', local: false, scope: w.id },
+    w.id,
+  )
+  assert.equal(analystSnapshot.diagnostics, undefined)
+  assert.equal('discoveryRuns' in analystSnapshot.workspace, false)
   const paused = await execute(owner, {
     workspace: w.id,
     revision: w.revision,

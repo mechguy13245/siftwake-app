@@ -289,3 +289,39 @@ test('timeouts and transport errors return a bounded public message without raw 
     clearTimeout(keepAlive)
   }
 })
+
+test('caller cancellation reaches the active request and prevents later page requests', async () => {
+  const controller = new AbortController()
+  let requests = 0
+  let cancelled = false
+  const reader = createSiteReader({
+    resolve: async () => [{ address: '93.184.216.34' }],
+    request: async (_url, _address, signal) => {
+      requests++
+      signal.addEventListener(
+        'abort',
+        () => {
+          cancelled = true
+        },
+        { once: true },
+      )
+      controller.abort(new Error('Private cancellation reason'))
+      return new Promise(() => {})
+    },
+  })
+  await assert.rejects(
+    () => reader('example.com', controller.signal),
+    (error: unknown) => error instanceof SiteReadError && !error.message.includes('Private cancellation'),
+  )
+  assert.equal(cancelled, true)
+  assert.equal(requests, 1)
+  let resolved = false
+  const stopped = createSiteReader({
+    resolve: async () => {
+      resolved = true
+      return []
+    },
+  })
+  await assert.rejects(() => stopped('example.com', controller.signal))
+  assert.equal(resolved, false)
+})

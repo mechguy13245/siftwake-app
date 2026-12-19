@@ -325,7 +325,8 @@ export function createSiteReader(
 ) {
   const resolve = options.resolve || ((host: string) => lookup(host, { all: true, family: 4 }))
   const send = options.request || requestPage
-  return async (input: string): Promise<SitePage> => {
+  return async (input: string, cancellation?: AbortSignal): Promise<SitePage> => {
+    cancellation?.throwIfAborted()
     let url = new URL(normalizeSiteUrl(input))
     const deadline = Date.now() + 30000
     let requests = 0
@@ -337,9 +338,10 @@ export function createSiteReader(
         throw new SiteReadError(
           'The website exceeded this scan’s request budget. Try its direct public page.',
         )
-      const signal = AbortSignal.timeout(
+      const timeout = AbortSignal.timeout(
         Math.max(1, Math.min(options.timeoutMs || 10000, 10000, deadline - Date.now())),
       )
+      const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout
       try {
         const addresses = await waitFor(resolve(target.hostname), signal)
         if (!addresses.length || addresses.some(({ address }) => !allowedAddress(address)))

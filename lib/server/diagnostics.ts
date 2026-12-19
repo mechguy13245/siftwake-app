@@ -123,6 +123,9 @@ export async function diagnostics(w: State): Promise<Diagnostics> {
             : 'off',
     history: 'workspace',
     runs: (w.researchRuns || []).filter((r) => Date.parse(r.at) > Date.now() - age).slice(0, limit),
+    discoveryRuns: (w.discoveryRuns || [])
+      .filter((r) => Date.parse(r.startedAt) > Date.now() - age)
+      .slice(0, limit),
   }
   if (!info.supabase) return info
   try {

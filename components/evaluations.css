@@ -2,6 +2,25 @@
   margin-bottom: 7px;
   font-size: 12px;
 }
+.eval-discovery {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.eval-discovery-run {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.eval-discovery-run summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.eval-discovery-run ul {
+  padding-left: 20px;
+}
 .eval-summary,
 .eval-stages,
 .eval-trace {

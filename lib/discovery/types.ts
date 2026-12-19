@@ -4,6 +4,7 @@ export type SiteProfile = {
   summary: string
   category: string
   audience: string
+  citations?: { url: string; title: string }[]
 }
 export type DiscoveredCompetitor = {
   name: string
@@ -11,6 +12,10 @@ export type DiscoveredCompetitor = {
   reason: string
   relationship: 'direct' | 'adjacent'
   citations: { url: string; title: string }[]
+  domainVerification?: {
+    status: 'directory_match' | 'unverified'
+    source?: string
+  }
   checkedAt?: string
   error?: string
 }
@@ -51,6 +56,8 @@ export type Discovery = {
   lastChecked: string
   nextCheck?: string
   lastDiscovered?: string
+  targetSource?: 'website' | 'indexed'
+  researchStatus?: 'complete' | 'partial'
   error?: string
 }
 export type SiteSnapshot = {

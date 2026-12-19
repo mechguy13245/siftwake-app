@@ -196,6 +196,7 @@ export type Diagnostics = {
   supabase: boolean
   scheduler: 'inngest' | 'vercel' | 'local' | 'off'
   runs: ResearchRun[]
+  discoveryRuns?: import('./mastra/discovery').DiscoveryDiagnostics[]
   history: 'supabase' | 'workspace' | 'unavailable'
 }
 export type Snapshot = {

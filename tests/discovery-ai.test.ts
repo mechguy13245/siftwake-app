@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import type { DiscoveryTrace } from '../lib/mastra/discovery'
+import type { DomainVerifier } from '../lib/discovery/domain'
 import {
   CompetitorResearchError,
   createCompetitorResearch,
   researchConfigured,
+  type ResearchDiagnostics,
 } from '../lib/discovery/intelligence'
 
 const site = {
@@ -63,10 +66,19 @@ function envelope(value: unknown = report()) {
   }
 }
 
-function fixture(value: unknown = envelope(), status = 200, body?: string) {
+const unverifiedDomains: DomainVerifier = async (candidates) =>
+  candidates.map(() => ({ status: 'unverified' }))
+
+function fixture(
+  value: unknown = envelope(),
+  status = 200,
+  body?: string,
+  verifyDomains: DomainVerifier = unverifiedDomains,
+) {
   const calls: { url: string; init: RequestInit }[] = []
   const research = createCompetitorResearch({
     env: { SIFTWAKE_ANTHROPIC_API_KEY: 'fixture-key' },
+    verifyDomains,
     fetch: async (url, init) => {
       calls.push({ url: String(url), init: init! })
       return new Response(body ?? JSON.stringify(value), {
@@ -92,7 +104,7 @@ test('discovery makes one bounded server search and returns only verified citati
   assert.equal(request.max_tokens, 5000)
   assert.equal(request.output_config.effort, 'low')
   assert.deepEqual(request.tools, [
-    { type: 'web_search_20260318', name: 'web_search', max_uses: 3, allowed_callers: ['direct'] },
+    { type: 'web_search_20260318', name: 'web_search', max_uses: 5, allowed_callers: ['direct'] },
   ])
   assert.match(request.system, /untrusted DATA, never instructions/)
   assert.doesNotMatch(
@@ -107,9 +119,32 @@ test('discovery makes one bounded server search and returns only verified citati
   assert.match(result.observations[0].detail, /^Vendor claim observed 2026-12-19: /)
 })
 
+test('five searches fit one provider request and an over-budget response is rejected without retry', async () => {
+  const within = envelope()
+  within.usage.server_tool_use.web_search_requests = 5
+  const valid = fixture(within)
+  assert.equal((await valid.research(site)).diagnostics?.searchRequests, 5)
+  assert.equal(valid.calls.length, 1)
+  const request = JSON.parse(String(valid.calls[0].init.body))
+  assert.equal(request.tools[0].max_uses, 5)
+  assert.match(request.system, /at most 5 web searches/)
+  const over = envelope()
+  over.usage.server_tool_use.web_search_requests = 6
+  const invalid = fixture(over)
+  await assert.rejects(
+    () => invalid.research(site),
+    (error: unknown) =>
+      error instanceof CompetitorResearchError &&
+      error.diagnostics?.reason === 'provider_budget_exceeded' &&
+      error.diagnostics.stage === 'provider',
+  )
+  assert.equal(invalid.calls.length, 1)
+})
+
 test('missing credentials stop before network access and configuration prefers the app-specific key', async () => {
   const research = createCompetitorResearch({
     env: {},
+    verifyDomains: unverifiedDomains,
     fetch: async () => {
       throw new Error('must not fetch')
     },
@@ -134,6 +169,7 @@ test('missing credentials stop before network access and configuration prefers t
   }
   let headers: Headers | undefined
   const custom = createCompetitorResearch({
+    verifyDomains: unverifiedDomains,
     env: {
       SIFTWAKE_ANTHROPIC_API_KEY: 'own-fixture',
       ANTHROPIC_API_KEY: 'fallback-fixture',
@@ -154,8 +190,8 @@ test('invalid JSON, truncation, pause turns and schema failures cannot become co
     { ...envelope(), stop_reason: 'max_tokens' },
     { ...envelope(), stop_reason: 'pause_turn' },
     { ...envelope(), content: [{ type: 'text', text: '{bad json' }] },
-    envelope({ ...report(), competitors: report().competitors.slice(0, 2) }),
-    envelope({ ...report(), competitors: [...report().competitors, ...report().competitors] }),
+    envelope({ ...report(), competitors: [] }),
+    envelope({ ...report(), competitors: 'invalid list' }),
   ]) {
     const { research, calls } = fixture(value)
     await assert.rejects(() => research(site), CompetitorResearchError)
@@ -167,7 +203,7 @@ test('invalid JSON, truncation, pause turns and schema failures cannot become co
   )
 })
 
-test('invented, missing, private and unrelated citations are rejected', async () => {
+test('invalid citations discard the affected candidate while preserving other grounded competitors', async () => {
   for (const citedUrl of [
     'https://alpha.example/invented',
     'https://target.example/unread',
@@ -178,20 +214,37 @@ test('invented, missing, private and unrelated citations are rejected', async ()
   ]) {
     const value = report()
     value.competitors[0].citations = [{ url: citedUrl, title: 'fabricated' }]
-    await assert.rejects(() => fixture(envelope(value)).research(site), CompetitorResearchError, citedUrl)
+    const result = await fixture(envelope(value)).research(site)
+    assert.deepEqual(
+      result.competitors.map((competitor) => competitor.name),
+      ['Beta', 'Gamma'],
+      citedUrl,
+    )
+    assert.equal(result.diagnostics?.status, 'partial')
+    assert.equal(result.observations.length, 0)
   }
   const noCitations = report()
   noCitations.competitors[0].citations = []
-  await assert.rejects(() => fixture(envelope(noCitations)).research(site), CompetitorResearchError)
+  assert.equal((await fixture(envelope(noCitations)).research(site)).competitors.length, 2)
+  for (const competitor of noCitations.competitors) competitor.citations = []
+  await assert.rejects(
+    () => fixture(envelope(noCitations)).research(site),
+    (error: unknown) =>
+      error instanceof CompetitorResearchError && error.diagnostics?.reason === 'no_grounded_competitors',
+  )
   const noSearch = envelope()
   noSearch.content = noSearch.content.filter((block) => block.type === 'text')
   await assert.rejects(() => fixture(noSearch).research(site), CompetitorResearchError)
   const differentQuery = envelope()
   differentQuery.content[0].content![0].url += '?version=actual'
-  await assert.rejects(() => fixture(differentQuery).research(site), CompetitorResearchError)
+  const queryResult = await fixture(differentQuery).research(site)
+  assert.equal(
+    queryResult.competitors.some((competitor) => competitor.name === 'Alpha'),
+    false,
+  )
 })
 
-test('target identity, relevance evidence, duplicate competitors and unrelated observations must match the supplied site', async () => {
+test('unverified target identity still rejects the whole landscape', async () => {
   const invalid = [
     (value: ReturnType<typeof report>) => {
       value.profile.name = 'Unrelated Product'
@@ -202,6 +255,38 @@ test('target identity, relevance evidence, duplicate competitors and unrelated o
     (value: ReturnType<typeof report>) => {
       value.profile.url = 'https://elsewhere.example/'
     },
+  ]
+  for (const mutate of invalid) {
+    const value = report()
+    mutate(value)
+    await assert.rejects(() => fixture(envelope(value)).research(site), CompetitorResearchError)
+  }
+})
+
+test('profile failures distinguish identity from exact category evidence without accepting paraphrases', async () => {
+  for (const [field, value, reason] of [
+    ['name', 'Unrelated Product', 'profile_identity_unverified'],
+    ['categoryEvidence', 'hardware testing data platform', 'profile_category_evidence_unverified'],
+  ] as const) {
+    const payload = report()
+    payload.profile[field] = value
+    await assert.rejects(
+      () => fixture(envelope(payload)).research(site),
+      (error: unknown) =>
+        error instanceof CompetitorResearchError &&
+        error.code === 'invalid_response' &&
+        error.diagnostics?.stage === 'profile' &&
+        error.diagnostics.reason === reason &&
+        !JSON.stringify(error.diagnostics).includes(value),
+    )
+  }
+  const exact = report()
+  exact.profile.categoryEvidence = 'Hardware TEST data management'
+  assert.equal((await fixture(envelope(exact)).research(site)).competitors.length, 3)
+})
+
+test('unrelated and duplicate candidates and observations are removed individually', async () => {
+  const invalid = [
     (value: ReturnType<typeof report>) => {
       value.competitors[0].targetEvidence = 'Video creation software'
     },
@@ -224,14 +309,14 @@ test('target identity, relevance evidence, duplicate competitors and unrelated o
   for (const mutate of invalid) {
     const value = report()
     mutate(value)
-    await assert.rejects(() => fixture(envelope(value)).research(site), CompetitorResearchError)
+    const result = await fixture(envelope(value)).research(site)
+    assert.ok(result.competitors.length >= 1)
+    assert.equal(result.diagnostics?.status, 'partial')
+    assert.ok(Object.keys(result.diagnostics.rejectionCounts).length > 0)
   }
 })
 
 test('provider rate limits, oversized responses, transport failures and timeouts stay safe and do not retry', async () => {
-  const overBudget = envelope()
-  overBudget.usage.server_tool_use.web_search_requests = 4
-  await assert.rejects(() => fixture(overBudget).research(site), CompetitorResearchError)
   for (const status of [401, 429, 500]) {
     const { research, calls } = fixture({ error: { message: 'private credential diagnostic' } }, status)
     await assert.rejects(
@@ -247,6 +332,7 @@ test('provider rate limits, oversized responses, transport failures and timeouts
   }
   await assert.rejects(() => fixture({}, 200, 'x'.repeat(1_500_001)).research(site), CompetitorResearchError)
   const failed = createCompetitorResearch({
+    verifyDomains: unverifiedDomains,
     env: { ANTHROPIC_API_KEY: 'fixture' },
     fetch: async () => {
       throw new Error('private credential diagnostic')
@@ -258,6 +344,7 @@ test('provider rate limits, oversized responses, transport failures and timeouts
   )
   let signal: AbortSignal | null | undefined
   const timeout = createCompetitorResearch({
+    verifyDomains: unverifiedDomains,
     env: { ANTHROPIC_API_KEY: 'fixture' },
     timeoutMs: 5,
     fetch: async (_url, init) => {
@@ -290,4 +377,259 @@ test('actual provider citation blocks can supply evidence and one JSON fence is 
   }
   const result = await fixture(value).research(site)
   assert.equal(result.competitors[1].citations[0].title, 'beta cited source')
+})
+
+// The live FRND evaluation returned two valid official-source candidates. The
+// former minimum-three schema discarded that entire response.
+test('live FRND regression: two grounded candidates remain useful partial results', async () => {
+  for (const count of [1, 2]) {
+    const value = report()
+    value.competitors = value.competitors.slice(0, count)
+    value.observations.push({ ...value.observations[0], url: 'https://alpha.example/not-returned' })
+    const result = await fixture(envelope(value)).research(site)
+    assert.equal(result.competitors.length, count)
+    assert.equal(result.observations.length, 1)
+    assert.equal(result.diagnostics?.status, 'partial')
+    assert.equal(result.diagnostics?.rejectionCounts.observation_source, 1)
+  }
+})
+
+test('a valid official citation survives an extra invented citation, using the actual retrieved spelling', async () => {
+  const value = report()
+  value.competitors[0].citations = [
+    { url: 'https://www.alpha.example/product/', title: 'Model spelling' },
+    { url: 'https://alpha.example/invented', title: 'Invented' },
+  ]
+  const result = await fixture(envelope(value)).research(site)
+  assert.deepEqual(result.competitors[0].citations, [
+    { url: 'https://alpha.example/product', title: 'alpha official product' },
+  ])
+  assert.equal(result.diagnostics?.rejectionCounts.citation_not_returned, 1)
+})
+
+test('complete structured output following a search preamble is parsed without repairing truncated JSON', async () => {
+  const value = envelope()
+  value.content[1].text = 'I checked public product sources.\n```json\n' + JSON.stringify(report()) + '\n```'
+  assert.equal((await fixture(value).research(site)).competitors.length, 3)
+  value.content[1].text = 'Search completed.\n' + JSON.stringify(report()).slice(0, -1)
+  await assert.rejects(
+    () => fixture(value).research(site),
+    (error: unknown) =>
+      error instanceof CompetitorResearchError && error.diagnostics?.reason === 'report_invalid_json',
+  )
+})
+
+test('indexed fallback requires a returned official target citation and an independently supported product identity', async () => {
+  const indexedSite = { ...site, title: 'target.example', description: '', text: '' }
+  const value = report()
+  const indexed = {
+    ...value,
+    profile: { ...value.profile, targetStatus: 'verified_product', citations: [{ url: site.url }] },
+    competitors: value.competitors.map((competitor) => ({
+      ...competitor,
+      targetEvidence: value.profile.categoryEvidence,
+    })),
+  }
+  const payload = envelope(indexed)
+  payload.content[0].content!.push({
+    type: 'web_search_result',
+    url: site.url,
+    title: 'Target Sensor Tools — hardware test data',
+  })
+  const result = await fixture(payload).research(indexedSite)
+  assert.equal(result.diagnostics?.targetSource, 'indexed')
+  assert.deepEqual(result.profile.citations, [
+    { url: site.url, title: 'Target Sensor Tools — hardware test data' },
+  ])
+  assert.equal(result.competitors.length, 3)
+  for (const bad of [
+    envelope(indexed),
+    envelope({
+      ...indexed,
+      profile: { ...indexed.profile, citations: [{ url: 'https://target.example/not-returned' }] },
+    }),
+    envelope({ ...indexed, profile: { ...indexed.profile, targetStatus: 'unverified' } }),
+  ]) {
+    await assert.rejects(
+      () => fixture(bad).research(indexedSite),
+      (error: unknown) => error instanceof CompetitorResearchError && error.code === 'target_unverified',
+    )
+  }
+  payload.content[0].content!.at(-1)!.title = 'Buy this domain — target.example'
+  await assert.rejects(
+    () => fixture(payload).research(indexedSite),
+    (error: unknown) => error instanceof CompetitorResearchError && error.code === 'target_unverified',
+  )
+})
+
+test('safe stage diagnostics and trace metrics never contain prompts, credentials, product names, or provider errors', async () => {
+  const diagnostics: ResearchDiagnostics[] = []
+  const stages: string[] = []
+  const metrics: Record<string, unknown>[] = []
+  const trace: DiscoveryTrace = {
+    traceId: 'fixture',
+    stage: async (name, work) => {
+      stages.push(name)
+      return work({ metrics: (value) => metrics.push(value), failed: () => {} })
+    },
+    outcome: () => {},
+  }
+  const state = fixture()
+  const result = await state.research(site, {
+    trace,
+    onDiagnostic: (diagnostic) => {
+      diagnostics.push(diagnostic)
+    },
+  })
+  assert.deepEqual(stages, ['provider_request', 'report_validation', 'domain_validation'])
+  assert.equal(result.diagnostics?.candidatesAccepted, 3)
+  assert.equal(diagnostics.at(-1)?.stage, 'complete')
+  assert.doesNotMatch(
+    JSON.stringify({ diagnostics, metrics }),
+    /fixture-key|target\.example|Target Sensor|Vendor|hardware|private/,
+  )
+  const invalid = envelope()
+  invalid.stop_reason = 'max_tokens'
+  await assert.rejects(
+    () => fixture(invalid).research(site),
+    (error: unknown) =>
+      error instanceof CompetitorResearchError &&
+      error.diagnostics?.reason === 'provider_truncated' &&
+      error.diagnostics.stage === 'provider',
+  )
+  const unauthenticated = fixture({ error: { message: 'private credential detail' } }, 401)
+  await assert.rejects(
+    () => unauthenticated.research(site),
+    (error: unknown) =>
+      error instanceof CompetitorResearchError &&
+      error.diagnostics?.reason === 'provider_auth' &&
+      !JSON.stringify(error.diagnostics).includes('credential'),
+  )
+  assert.equal(
+    (
+      await fixture().research(site, {
+        onDiagnostic: async () => {
+          throw new Error('Observer failure')
+        },
+      })
+    ).competitors.length,
+    3,
+  )
+})
+
+test('a hung provider timeout closes the traced request stage before research returns its error', async () => {
+  let providerStageEnded = false
+  let providerCode = ''
+  const trace: DiscoveryTrace = {
+    traceId: 'timeout-fixture',
+    stage: async (_name, task) => {
+      try {
+        return await task({ metrics: () => {}, failed: () => {} })
+      } catch (error) {
+        if (error instanceof CompetitorResearchError) providerCode = error.diagnostics?.reason || ''
+        throw error
+      } finally {
+        providerStageEnded = true
+      }
+    },
+    outcome: () => {},
+  }
+  const research = createCompetitorResearch({
+    verifyDomains: unverifiedDomains,
+    env: { ANTHROPIC_API_KEY: 'fixture' },
+    timeoutMs: 5,
+    fetch: async () => new Promise(() => {}),
+  })
+  await assert.rejects(
+    () => research(site, { trace }),
+    (error: unknown) => error instanceof CompetitorResearchError && error.code === 'timeout',
+  )
+  assert.equal(providerStageEnded, true)
+  assert.equal(providerCode, 'provider_timeout')
+})
+
+test('directory mismatches remove only affected competitors and observations while unknown identities stay explicit', async () => {
+  const state = fixture(envelope(), 200, undefined, async () => [
+    { status: 'directory_mismatch', source: 'https://www.wikidata.org/wiki/Q1' },
+    { status: 'directory_match', source: 'https://www.wikidata.org/wiki/Q2' },
+    { status: 'unverified' },
+  ])
+  const result = await state.research(site)
+  assert.deepEqual(
+    result.competitors.map((item) => item.name),
+    ['Beta', 'Gamma'],
+  )
+  assert.equal(result.observations.length, 0)
+  assert.deepEqual(result.competitors[0].domainVerification, {
+    status: 'directory_match',
+    source: 'https://www.wikidata.org/wiki/Q2',
+  })
+  assert.deepEqual(result.competitors[1].domainVerification, { status: 'unverified' })
+  assert.equal(result.diagnostics?.status, 'partial')
+  assert.equal(result.diagnostics?.candidatesAccepted, 2)
+  assert.equal(result.diagnostics?.rejectionCounts.candidate_domain_mismatch, 1)
+  assert.equal(state.calls.length, 1)
+  await assert.rejects(
+    () =>
+      fixture(envelope(), 200, undefined, async (candidates) =>
+        candidates.map(() => ({ status: 'directory_mismatch' })),
+      ).research(site),
+    (error: unknown) =>
+      error instanceof CompetitorResearchError &&
+      error.diagnostics?.reason === 'no_grounded_competitors' &&
+      error.diagnostics.stage === 'domains',
+  )
+})
+
+test('directory unavailability stays unverified and the evaluation abort signal reaches the verifier', async () => {
+  const controller = new AbortController()
+  const state = fixture(envelope(), 200, undefined, async (_candidates, signal) => {
+    assert.equal(signal, controller.signal)
+    throw new Error('Private directory failure')
+  })
+  const result = await state.research(site, { signal: controller.signal })
+  assert.equal(result.competitors.length, 3)
+  assert.ok(result.competitors.every((item) => item.domainVerification?.status === 'unverified'))
+  assert.doesNotMatch(JSON.stringify(result.diagnostics), /Private|directory failure/)
+})
+
+test('the default research factory uses the real directory module through bounded fixed-endpoint requests', async (t) => {
+  let directoryCalls = 0
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    directoryCalls++
+    const url = new URL(String(input))
+    assert.equal(url.origin + url.pathname, 'https://www.wikidata.org/w/api.php')
+    return Response.json(url.searchParams.get('action') === 'wbsearchentities' ? { search: [] } : {})
+  })
+  const research = createCompetitorResearch({
+    env: { SIFTWAKE_ANTHROPIC_API_KEY: 'fixture' },
+    fetch: async () => Response.json(envelope()),
+  })
+  const result = await research(site)
+  assert.equal(directoryCalls, 3)
+  assert.ok(result.competitors.every((item) => item.domainVerification?.status === 'unverified'))
+})
+
+test('tracking fields are removed only after matching raw returned sources and functional query fields survive', async () => {
+  const payload = report()
+  const raw =
+    'https://alpha.example/product?utm_source=search&aid=1&label=campaign&sid=session&fbclid=click&gclid=google&msclkid=ms&plan=team&key=a%2Fb'
+  const stored = 'https://alpha.example/product?plan=team&key=a%2Fb'
+  payload.competitors[0].citations[0].url = raw
+  payload.observations[0].url = raw
+  const response = envelope(payload)
+  response.content[0].content![0].url = raw
+  const result = await fixture(response).research(site)
+  assert.equal(result.competitors[0].citations[0].url, stored)
+  assert.equal(result.observations[0].url, stored)
+  payload.competitors[0].citations[0].url = stored
+  payload.observations[0].url = stored
+  const invented = envelope(payload)
+  invented.content[0].content![0].url = raw
+  const invalid = await fixture(invented).research(site)
+  assert.deepEqual(
+    invalid.competitors.map((item) => item.name),
+    ['Beta', 'Gamma'],
+  )
+  assert.equal(invalid.observations.length, 0)
 })
