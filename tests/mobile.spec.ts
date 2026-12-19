@@ -145,3 +145,37 @@ test('on a small phone, picked views and the set-up market field stay clear of t
   await expect(market).toBeFocused()
   await clearOfHeader(market, 'Market field')
 })
+
+test('on a phone a warning toast docks at the bottom with its first sentence and More', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = websiteAccount()
+  await serve(page, state, async (route) => {
+    const discovery = state.workspace.discovery!
+    discovery.status = 'partial'
+    discovery.error = 'One competitor page could not be read. It is not counted as a change.'
+    state.workspace.revision++
+    return route.fulfill({ json: { data: state, message: discovery.error } })
+  })
+  await page.goto('/')
+  await button(page, 'Check for changes').click()
+  const toast = page.locator('.toast')
+  await expect(toast).toHaveAttribute('data-tone', 'warning')
+  await toast.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
+  const box = (await toast.boundingBox())!
+  expect(844 - (box.y + box.height), 'gap below the toast').toBeLessThanOrEqual(16)
+  expect(box.x, 'left inset').toBeLessThanOrEqual(13)
+  expect(390 - (box.x + box.width), 'right inset').toBeLessThanOrEqual(13)
+  // The live region keeps the whole message; only the first sentence takes space until expanded.
+  await expect(toast).toHaveAttribute('role', 'status')
+  await expect(toast).toContainText('One competitor page could not be read. It is not counted as a change.')
+  const rest = toast.getByText('It is not counted as a change.', { exact: true })
+  const width = () => rest.evaluate((el) => el.getBoundingClientRect().width)
+  expect(await width()).toBeLessThanOrEqual(1)
+  const more = button(toast, 'More')
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.click()
+  await expect(button(toast, 'Less')).toHaveAttribute('aria-expanded', 'true')
+  expect(await width()).toBeGreaterThan(1)
+  await button(toast, 'Dismiss message').click()
+  await expect(toast).toHaveCount(0)
+})

@@ -56,7 +56,7 @@ export function Claims({ items, count }: { items: SiteObservation[]; count?: str
 }
 
 export function LatestChange({ changes }: { changes: SiteChange[] }) {
-  if (!changes.length) return <span className={styles.none}>No changes since baseline</span>
+  if (!changes.length) return <span className={styles.none}>No changes</span>
   const [latest] = changes
   return (
     <div className={styles.claim}>

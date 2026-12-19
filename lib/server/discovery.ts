@@ -14,13 +14,6 @@ type Dependencies = {
 }
 const instant = (now: number) => new Date(now).toISOString()
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, '')
-const calendarDay = (value: string) =>
-  new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
 const sameSite = (a: string, b: string) => host(a) === host(b)
 const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 360)
 const safeError = (error: unknown) =>
@@ -88,7 +81,7 @@ function coverage(w: State, successful: number, attempted: number): DiscoveryCov
       status: d.lastDiscovered ? (d.researchStatus === 'partial' ? 'partial' : 'active') : 'blocked',
       detail: d.lastDiscovered
         ? [
-            `Live web search last ran ${calendarDay(d.lastDiscovered)}.`,
+            'Live web search completed.',
             d.researchStatus === 'partial'
               ? 'Some competitor details could not be verified, so only supported results are shown.'
               : '',

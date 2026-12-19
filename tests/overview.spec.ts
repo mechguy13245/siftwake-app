@@ -251,6 +251,9 @@ test('a partial website check warns in an amber toast; a complete check confirms
   await expect(toast).toHaveAttribute('role', 'status')
   await expect(toast).toHaveAttribute('data-tone', 'warning')
   await expect(toast).toContainText('One competitor page could not be read.')
+  // Wide screens show the whole warning, so there is nothing to expand.
+  await expect(toast).toContainText('It is not counted as a change.')
+  await expect(button(toast, 'More')).toBeHidden()
   await expect(page.locator('p').filter({ hasText: 'Some research is unavailable' })).toBeVisible()
   await button(toast, 'Dismiss message').click()
   await expect(toast).toHaveCount(0)

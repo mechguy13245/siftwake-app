@@ -131,3 +131,24 @@ test('deep links restore the page and the workspace after a reload', async ({ pa
   await expect(workspace).toContainText('VidLash')
   await expect(page).toHaveURL(/#sources\?workspace=demo-vidlash$/)
 })
+
+test('the first load shows a busy skeleton with a spoken status and no heading until data arrives', async ({
+  page,
+}) => {
+  let release!: () => void
+  const arrived = new Promise<void>((resolve) => (release = resolve))
+  const state = websiteAccount()
+  await page.route('**/api/studio*', async (route) => {
+    await arrived
+    await route.fulfill({ json: state })
+  })
+  await page.goto('/')
+  const skeleton = page.locator('[aria-busy="true"]')
+  await expect(skeleton).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Loading workspace')
+  await expect(page.locator('h1')).toHaveCount(0)
+  await expect(page.getByText('Opening research workspace')).toHaveCount(0)
+  release()
+  await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(skeleton).toHaveCount(0)
+})

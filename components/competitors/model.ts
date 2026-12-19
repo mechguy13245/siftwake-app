@@ -69,7 +69,7 @@ export const checkLabels: Record<CheckState, string> = {
 }
 
 const leadIn =
-  /^(?:the )?vendor (?:says|states|claims|advertises|describes|lists|offers|reports)(?: that)?\s+/i
+  /^(?:the )?vendor (?:(?:says|states|claims|reports)(?: that)?\s+|(?=(?:advertises|describes|lists|offers)\b))/i
 
 /**
  * Short claim text for the comparison. Its "Vendor claims" header and dated

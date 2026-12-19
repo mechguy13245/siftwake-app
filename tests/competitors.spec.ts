@@ -18,6 +18,9 @@ const button = (root: Page | Locator, name: string) => root.getByRole('button', 
 const product = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).filter({ visible: true })
 
+// The value paired with a term in a description list.
+const fact = (root: Locator, term: string) =>
+  root.locator('dt', { hasText: term }).locator('xpath=following-sibling::dd[1]')
 const matrix = (page: Page) => page.getByRole('table', { name: /^Competitor comparison/ })
 const row = (page: Page, name: string) => matrix(page).locator('tbody tr').filter({ hasText: name })
 
@@ -79,20 +82,20 @@ test('website research lists every competitor in a direct-first comparison of ve
   await expect(signal.nth(1)).toHaveText('Not observed')
   await expect(signal.nth(2)).toContainText('Pricing requires a sales conversation')
   await expect(signal.nth(2).locator('time')).toHaveAttribute('datetime', checkedAt)
+  // Each cell shows the newest claim and counts the rest; the profile lists every claim.
   await expect(signal.nth(3)).toContainText('Compares test runs side by side')
-  await expect(signal.nth(3)).toContainText('Exports runs as CSV')
+  await expect(signal.nth(3)).not.toContainText('Exports runs as CSV')
   await expect(signal.nth(3)).toContainText('2 features')
   await expect(signal.nth(4)).toContainText('New comparison feature')
   await expect(signal.nth(5)).toContainText('Checked')
   // Claim cells quote what the vendor says, not only the title, without the stored attribution prefix.
   await expect(signal.nth(2)).toContainText('The pricing page asks visitors to contact sales.')
   await expect(signal.nth(3)).toContainText('The product page shows several runs on one chart.')
-  await expect(signal.nth(3)).toContainText('The documentation lists CSV export for every run.')
   await expect(matrix(page)).not.toContainText('Vendor claim observed')
   await expect(row(page, 'Trace Harbor').getByRole('cell').nth(1)).toContainText(
     'Built for hardware validation teams',
   )
-  await expect(row(page, 'Trace Harbor').getByRole('cell').nth(4)).toHaveText('No changes since baseline')
+  await expect(row(page, 'Trace Harbor').getByRole('cell').nth(4)).toHaveText('No changes')
   // A failed page read stays visible but is never presented as a fresh check.
   const bench = row(page, 'Bench Ledger').getByRole('cell')
   await expect(bench.nth(0)).toHaveText('Adjacent')
@@ -127,20 +130,68 @@ test('website research lists every competitor in a direct-first comparison of ve
   expect(writes).toEqual([])
 })
 
-test('long claims are excerpted in the comparison and complete in the profile', async ({ page }) => {
+test('the comparison trims long claims and lead-ins; the profile keeps every claim whole', async ({
+  page,
+}) => {
   const state = websiteAccount()
-  const claim =
+  const discovery = state.workspace.discovery!
+  const long =
     'The home page says validation teams run thousands of rig tests every week and need every run traced back to its firmware build, fixture and operator.'
-  state.workspace.discovery!.observations.find((o) => o.id === 'observation-positioning')!.detail = claim
+  discovery.observations.find((o) => o.id === 'observation-positioning')!.detail = long
+  // 88 characters once "Vendor says" goes: short enough to stay whole.
+  const pricing =
+    'Vendor says plans start at $49 per seat per month, billed annually, with a free trial for new teams.'
+  // Reporting verbs go entirely; descriptive verbs keep their meaning without "Vendor".
+  const describes = 'Vendor describes itself as the archive for every hardware test run.'
+  discovery.observations.push({
+    id: 'observation-signal-positioning',
+    product: 'Signal Archive',
+    kind: 'positioning',
+    title: 'The archive for hardware test runs',
+    detail: describes,
+    url: 'https://signal-archive.example/',
+    observedAt: checkedAt,
+  })
+  discovery.observations.push({
+    id: 'observation-bench-pricing',
+    product: 'Bench Ledger',
+    kind: 'pricing',
+    title: 'Per-seat pricing with a free trial',
+    detail: pricing,
+    url: 'https://bench-ledger.example/pricing',
+    observedAt: checkedAt,
+  })
   await open(page, state)
-  const cell = row(page, 'Trace Harbor').getByRole('cell').nth(1)
-  await expect(cell).toContainText('Built for hardware validation teams')
-  await expect(cell).toContainText(claim.slice(0, 80))
-  await expect(cell).toContainText('…')
-  await expect(cell).not.toContainText(claim)
+  // Longer claims are cut at a word near 80 characters.
+  const positioning = row(page, 'Trace Harbor').getByRole('cell').nth(1)
+  await expect(positioning).toContainText('Built for hardware validation teams')
+  await expect(positioning).toContainText(
+    'The home page says validation teams run thousands of rig tests every week and…',
+  )
+  await expect(positioning).not.toContainText('need every run')
+  const price = row(page, 'Bench Ledger').getByRole('cell').nth(2)
+  await expect(price).toContainText(
+    'Plans start at $49 per seat per month, billed annually, with a free trial for new teams.',
+  )
+  await expect(price).not.toContainText('Vendor says')
+  const signalPositioning = row(page, 'Signal Archive').getByRole('cell').nth(1)
+  await expect(signalPositioning).toContainText(
+    'Describes itself as the archive for every hardware test run.',
+  )
+  await expect(signalPositioning).not.toContainText('Vendor describes')
   await product(page, 'Trace Harbor').click()
   const profile = page.getByRole('dialog', { name: 'Trace Harbor', exact: true })
-  await expect(profile.getByText(claim, { exact: true })).toBeVisible()
+  await expect(profile.getByText(long, { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await product(page, 'Bench Ledger').click()
+  await expect(
+    page.getByRole('dialog', { name: 'Bench Ledger', exact: true }).getByText(pricing, { exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await product(page, 'Signal Archive').click()
+  await expect(
+    page.getByRole('dialog', { name: 'Signal Archive', exact: true }).getByText(describes, { exact: true }),
+  ).toBeVisible()
 })
 
 test('your own product shows its latest website check like any competitor', async ({ page }) => {
@@ -210,6 +261,10 @@ test('a competitor profile shows the full cited research, traps focus and return
   await expect(
     profile.getByText('The pricing page asks visitors to contact sales.', { exact: true }),
   ).toBeVisible()
+  // Older claims that the comparison only counts are listed here in full.
+  await expect(claims.filter({ hasText: 'Exports runs as CSV' })).toContainText(
+    'The documentation lists CSV export for every run.',
+  )
   await expect(profile).not.toContainText('Vendor claim observed')
   const change = profile.getByRole('listitem').filter({ hasText: 'New comparison feature' })
   await expect(change).toContainText('Review one test at a time.')
@@ -261,13 +316,14 @@ test('phones get one card per product with the same facts, and cards open the pr
   await expect(card).toContainText('Direct')
   await expect(card).toContainText('Vendor claims')
   await expect(card).toContainText('Built for hardware validation teams')
-  await expect(card).toContainText('No changes since baseline')
+  await expect(fact(card, 'Latest change')).toHaveText('No changes')
   await button(page.getByRole('group', { name: 'Show competitors' }), 'Adjacent 1').click()
   await expect(card).toBeHidden()
   await button(page.getByRole('group', { name: 'Show competitors' }), 'All 3').click()
   await product(page, 'Trace Harbor').click()
   const profile = page.getByRole('dialog', { name: 'Trace Harbor', exact: true })
   await expect(profile.getByText(reasons['Trace Harbor'], { exact: true })).toBeVisible()
+  await expect(profile).toContainText('No changes since baseline.')
   // A citation without a title still gets a readable link.
   await expect(profile.getByRole('link', { name: 'Source 1', exact: true })).toHaveAttribute(
     'href',
