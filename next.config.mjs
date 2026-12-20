@@ -7,9 +7,9 @@ const headers = [
   {
     key: 'Content-Security-Policy',
     value:
-      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' blob: data:; object-src 'none'; script-src 'self' 'unsafe-inline' " +
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' blob: data:; object-src 'none'; script-src 'self' https://checkout.razorpay.com 'unsafe-inline' " +
       (process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : '') +
-      "; style-src 'self' 'unsafe-inline'",
+      "; frame-src 'self' https://api.razorpay.com; connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'",
   },
 ]
 export default {
