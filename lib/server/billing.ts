@@ -53,7 +53,10 @@ async function build(): Promise<BillingService> {
       idle_timeout: 15,
       connect_timeout: 10,
       // A local rehearsal database has no TLS; the shared Supabase database always does.
-      ssl: ['localhost', '127.0.0.1', '::1'].includes(host) ? false : 'require',
+      ssl: ['localhost', '127.0.0.1', '::1'].includes(host) ? false : {
+        rejectUnauthorized: true,
+        ca: process.env.BILLING_CA_BASE64 ? Buffer.from(process.env.BILLING_CA_BASE64, 'base64').toString() : undefined,
+      },
     })
     store = new PostgresBillingStore(postgresJsClient(sql), 'siftwake')
   }
@@ -91,7 +94,8 @@ export const billingHandlers = billingRoutes({
   user: billingUser,
   origin: (request) => {
     const req = request as NextRequest
-    return loopback(req) ? 'http://' + req.headers.get('host') : accountOrigin(req)
+    if (loopback(req)) return 'http://' + req.headers.get('host')
+    return new URL(req.url).origin === 'https://siftwake-app.vercel.app' ? 'https://siftwake-app.vercel.app' : accountOrigin(req)
   },
   cancelPath: '/pricing',
   portalReturnPath: '/#pricing',

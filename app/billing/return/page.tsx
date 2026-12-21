@@ -23,7 +23,7 @@ export default async function BillingReturn({
         </Link>
       </header>
       <main>
-        <CheckoutReturn checkoutId={value('checkout')} gatewayStatus={value('status')} />
+        <CheckoutReturn key={value("checkout")} checkoutId={value('checkout')} gatewayStatus={value('status')} />
       </main>
     </div>
   )

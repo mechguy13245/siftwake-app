@@ -15,7 +15,7 @@ export const metadata = {
 
 export default async function PricingPage() {
   const available = await billing().then(
-    (service) => service.checkoutAvailable,
+    (service) => service.canCheckout(),
     () => false,
   )
   return (

@@ -1,3 +1,4 @@
+import { ResumeLandingCheckout } from "@/lib/payments/landing-checkout";
 import '@fontsource-variable/bricolage-grotesque/index.css'
 import '@fontsource-variable/inter/index.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
@@ -26,7 +27,10 @@ export const metadata = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <ResumeLandingCheckout />
+        {children}
+      </body>
     </html>
   )
 }

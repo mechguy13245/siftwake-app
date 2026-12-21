@@ -57,7 +57,7 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
             {problem ||
               (current
                 ? `Paid through ${formatPlanDate(current.endsAt)}. ${
-                    status?.subscription?.cancelAtPeriodEnd ? 'It won’t renew.' : 'It renews automatically.'
+                    status?.subscription?.cancelAtPeriodEnd || status?.subscription?.status === 'cancelled' ? 'It won’t renew.' : 'It renews automatically.'
                   }`
                 : status?.subscription?.status === 'on_hold'
                   ? 'Your last renewal payment failed. Update your card in Manage billing.'

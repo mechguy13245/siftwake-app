@@ -34,7 +34,7 @@ export function Pricing({
               <strong>Monthly subscriptions</strong>
               <p>
                 {available
-                  ? 'Prices are in USD per month. Subscribe from your studio; payment happens on a secure hosted checkout.'
+                  ? 'Prices are in USD per month. Sign in to continue to secure hosted checkout.'
                   : 'Prices are in USD per month. Checkout is not available yet. You can create a studio account with Google. Viewing a plan does not start a subscription or change your access.'}
               </p>
             </div>
@@ -52,8 +52,8 @@ export function Pricing({
                 </p>
                 <p className={styles.audience}>{plan.audience}</p>
                 {available ? (
-                  <a className={'btn primary ' + styles.action} href="/#pricing">
-                    Subscribe in the studio
+                  <a className={'btn primary ' + styles.action} href={`/billing?plan=${plan.key}`}>
+                    Subscribe to {plan.name}
                   </a>
                 ) : (
                   <p className={styles.status}>Coming soon · Checkout unavailable</p>
@@ -67,8 +67,7 @@ export function Pricing({
         <div>
           <h2 id="pricing-workflow">Explore the research workflow today</h2>
           <p>
-            The current studio supports these tools. Plan-specific allowances will be published before
-            checkout opens. Existing source permissions and workspace limits still apply.
+            Existing source permissions and workspace limits apply to all plans.
           </p>
           <a className="btn" href="https://siftwake.vercel.app/#brief">
             Explore the sample brief
