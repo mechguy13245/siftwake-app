@@ -31,15 +31,20 @@ export const toneLabels = {
   mixed: 'Mixed',
   neutral: 'Neutral',
 }
+/**
+ * Calendar dates (YYYY-MM-DD, e.g. a decision due date) format in UTC so they never move a day,
+ * and have no time of day. Timestamps (checks, runs, evidence times) format in the viewer's own
+ * time zone without a zone label.
+ */
 export function formatDate(value: string, year = true, time = false) {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return 'Unknown date'
+  const calendar = /^\d{4}-\d{2}-\d{2}$/.test(value)
   return d.toLocaleString('en-US', {
     day: 'numeric',
     month: 'short',
     year: year ? 'numeric' : undefined,
-    timeZone: 'UTC',
-    ...(time ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}),
+    ...(calendar ? { timeZone: 'UTC' } : time ? { hour: 'numeric', minute: '2-digit' } : {}),
   })
 }
 export function iso(day = 0) {
@@ -67,6 +72,7 @@ export function Modal({
   overline,
   close,
   wide = false,
+  sheet = false,
   tabs,
   children,
   busy = false,
@@ -75,6 +81,8 @@ export function Modal({
   overline?: string
   close: () => void
   wide?: boolean
+  /** Full-height side sheet on the dark navigation surface. */
+  sheet?: boolean
   tabs?: ReactNode
   children: ReactNode
   busy?: boolean
@@ -88,11 +96,12 @@ export function Modal({
     d.querySelector<HTMLElement>('[data-first]')?.focus()
     return () => d.close()
   }, [])
+  const variant = sheet ? ' sheet' : tabs ? ' wide finding-dialog' : wide ? ' wide' : ''
   return (
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={tabs ? 'dialog wide finding-dialog' : wide ? 'dialog wide' : 'dialog'}
+      className={'dialog' + variant}
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) close()
@@ -117,7 +126,7 @@ export function Modal({
             aria-label="Close dialog"
             onClick={close}
           >
-            <X size={19} />
+            <X size={18} />
           </button>
         </div>
         {tabs}
@@ -131,16 +140,20 @@ export function Empty({
   title,
   body,
   children,
+  headingLevel = 3,
 }: {
   icon: ReactNode
   title: string
   body: string
   children?: ReactNode
+  /** Use 2 when the empty state is the first section heading below the page h1. */
+  headingLevel?: 2 | 3
 }) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return (
     <div className="empty">
       <div className="empty-icon">{icon}</div>
-      <h3>{title}</h3>
+      <Heading>{title}</Heading>
       <p>{body}</p>
       {children}
     </div>

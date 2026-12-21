@@ -89,6 +89,8 @@ function research(): Discovery {
 }
 
 async function serve(page: Page, state: Snapshot, post: (route: Route) => Promise<unknown>) {
+  // The fixtures are dated around checkedAt; a later run date must not turn the next check into "Due now".
+  await page.clock.setFixedTime('2026-12-19T10:00:00.000Z')
   await page.route('**/api/studio*', (route) =>
     route.request().method() === 'GET' ? route.fulfill({ json: state }) : post(route),
   )
@@ -228,10 +230,17 @@ test('saved failures expose safe owner diagnostics and indexed results show thei
     .getByRole('button', { name: 'Coverage', exact: true })
     .click()
   await page.getByText('Research diagnostics', { exact: true }).click()
-  await expect(page.getByText('a'.repeat(32), { exact: true })).toBeVisible()
-  await expect(page.getByText('Stage: report_validation.', { exact: false })).toContainText(
-    'Reason: target_unverified',
-  )
+  // Plain language first; the raw code and trace ID stay under "Technical details".
+  await expect(page.getByText('Checking research results', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('Your product could not be verified from public sources', { exact: true }),
+  ).toBeVisible()
+  const trace = page.getByText('a'.repeat(32), { exact: true })
+  await expect(trace).toBeHidden()
+  await page.getByText('Technical details', { exact: true }).click()
+  await expect(trace).toBeVisible()
+  await expect(page.getByText('target_unverified', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sent to Mastra. Use the trace ID there to confirm receipt.')).toBeVisible()
   await expect(button(page, 'Check for changes')).toBeDisabled()
   await expect(button(page, 'Resume monitoring')).toBeDisabled()
   await button(page, 'Find competitors again').click()
@@ -352,10 +361,10 @@ test('new accounts can research before selecting a country and still finish manu
     await route.fulfill({ json: { data: state } })
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Start with your website' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Set up your research' })).toBeVisible()
-  await page.locator('button.nav-item').filter({ hasText: 'Overview' }).click()
+  // Website research comes first. Customer research setup is optional and lives in Customer evidence.
   await expect(page.locator('h1')).toHaveText('Overview')
+  await expect(page.getByRole('heading', { name: 'See who’s building in your space' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Go deeper with customer research' })).toBeVisible()
   await page.getByLabel('Your website').fill('xpectraflow.com')
   await button(page, 'Research competitors').click()
   await expect(page.getByRole('heading', { name: 'Xpectra', exact: true })).toBeVisible()
@@ -368,12 +377,13 @@ test('new accounts can research before selecting a country and still finish manu
   await expect(page.getByRole('heading', { name: 'Website monitoring', exact: true })).toBeVisible()
   await expect(button(page, 'Add source')).toHaveCount(0)
   await button(page, 'Set up customer research').click()
-  await expect(page.locator('h1')).toHaveText('Watchlist')
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
+  await expect(page).toHaveURL(/#evidence\?workspace=website-ui-test$/)
   await expect(page.getByLabel('Market code')).toBeFocused()
   await page.locator('button.nav-item').filter({ hasText: 'Overview' }).click()
-  await page.locator('button.nav-item').filter({ hasText: 'Evidence' }).click()
-  await expect(page.locator('h1')).toHaveText('Watchlist')
-  await expect(page.getByText('Add customer research details')).toBeVisible()
+  await page.locator('button.nav-item').filter({ hasText: 'Customer evidence' }).click()
+  await expect(page.locator('h1')).toHaveText('Customer evidence')
+  await expect(page.getByRole('heading', { name: 'Set up customer research', exact: true })).toBeVisible()
   await expect(page.getByLabel('Market code')).toBeVisible()
   await expect(page.getByLabel('Market code')).toHaveValue('')
 })

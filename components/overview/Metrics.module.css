@@ -1,0 +1,87 @@
+.metrics {
+  container: metrics / inline-size;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.metric {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--ink);
+}
+.metric + .metric {
+  border-left: 1px solid var(--line);
+}
+.metric:hover {
+  background: #f8f8fc;
+}
+.metric:focus-visible {
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.value {
+  min-width: 1.1ch;
+  font: 680 26px/1.1 var(--sw-display);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.text {
+  display: grid;
+  min-width: 0;
+}
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.arrow {
+  color: #a0a0b4;
+  transition: transform 0.14s;
+}
+.metric:hover .arrow {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+@container metrics (max-width: 620px) {
+  .metric {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
+    padding: 10px 12px;
+  }
+  .value {
+    font-size: 22px;
+  }
+  .label {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .detail,
+  .arrow {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow {
+    transition: none;
+  }
+}

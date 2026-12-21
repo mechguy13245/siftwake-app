@@ -33,21 +33,22 @@ async function workspace(page: Page, withCompetitor = false) {
   await page.goto('/')
   await page.locator('.workspace-switch:visible, .mobile-switch:visible').click({ timeout: 25000 })
   await dialog(page).getByText('New workspace').click()
+  await button(dialog(page), 'Set up manually').click()
   await field(page, 'name').fill(name)
   await field(page, 'country').fill('US')
   await field(page, 'question').fill('Can artists export a draft?')
   await button(page, 'Create workspace').click()
   await expect(page.getByText('See who’s building in your space')).toBeVisible()
   if (withCompetitor) {
-    await navigate(page, 'Watchlist')
-    await button(page, 'Edit watchlist').click()
+    await navigate(page, 'Competitors')
+    await button(page, 'Edit research focus').click()
     await button(page, 'Add competitor').click()
     await dialog(page).getByPlaceholder('Product name').fill(rival)
     await dialog(page).getByPlaceholder('Task to compare').fill('Export a drawing')
-    await button(page, 'Save watchlist').click()
+    await button(page, 'Save research focus').click()
     await expect(dialog(page)).toHaveCount(0)
   }
-  await navigate(page, 'Evidence')
+  await navigate(page, 'Customer evidence')
   await expect(page.getByText('No customer feedback yet')).toBeVisible()
   return name
 }

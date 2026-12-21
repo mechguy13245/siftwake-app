@@ -1,18 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
+  Activity,
   ArrowRight,
+  BookOpen,
+  BookOpenCheck,
+  ChevronLeft,
   ChevronRight,
   CircleHelp,
   FileSearch,
-  BookOpen,
-  Activity,
+  Files,
+  Flag,
+  ListOrdered,
+  Plus,
+  Quote,
   Scale,
   Sparkles,
-  Plus,
 } from 'lucide-react'
-import type { Act, Evidence, Finding, Snapshot } from '../lib/types'
-import { currentDecision, decisionNames, decisionSummary, inScope, questionGap } from '../lib/brief'
-import { type Index, chartTones } from './analysisView'
+import type { Act, Decision, Evidence, Finding, Snapshot } from '../lib/types'
+import { currentDecision, decisionNames, inScope, questionGap } from '../lib/brief'
+import { type Index, actionIcons, chartTones, decisionLines } from './analysisView'
 import { Badge, Empty, Chip, Modal, actions, formatCount, formatDate, toneLabels, iso, kindNames } from './ui'
 import { EvidenceList } from './Evidence'
 
@@ -34,6 +40,14 @@ const ms = 86400000
 function dateLabel(date: number) {
   return new Date(date).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
+// Records dated inside the last `days` UTC days, the window each chart period covers.
+function within(rows: Evidence[], days: number, today = iso()) {
+  const until = Date.parse(today) + ms
+  return rows.filter((e) => {
+    const t = Date.parse(e.date)
+    return t >= until - days * ms && t < until
+  })
+}
 
 function ActivityChart({
   index,
@@ -44,18 +58,23 @@ function ActivityChart({
   rows: Evidence[]
   view: (e: Evidence) => void
 }) {
-  const [interval, setIntervalDays] = useState(28)
+  const [interval, setIntervalDays] = useState(() => (within(rows, 28).length ? 28 : 90))
   const [focus, setFocus] = useState<number>()
   const [detail, setDetail] = useState<number>()
   const [filter, setFilter] = useState<Mood>()
+  const scroller = useRef<HTMLDivElement>(null)
+  const [earlier, setEarlier] = useState(false)
+  // Periods keep a 24px target, so the smallest phones scroll a little. Start at the newest period.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    el.scrollLeft = el.scrollWidth
+    setEarlier(el.scrollLeft > 1)
+  }, [interval])
   const today = iso()
   const { series, counts } = useMemo(() => {
-    const until = Date.parse(today) + ms,
-      start = until - interval * ms
-    const items = rows.filter((e) => {
-      const t = Date.parse(e.date)
-      return t >= start && t < until
-    })
+    const start = Date.parse(today) + ms - interval * ms
+    const items = within(rows, interval, today)
     const filtered = filter ? items.filter((e) => (index.tone(e.id) ?? 'unclassified') === filter) : items
     const width = interval === 90 ? 6 : interval / 14
     const series = Array.from({ length: interval / width }, (_, i) => {
@@ -75,13 +94,14 @@ function ActivityChart({
   const tones = chartTones.filter((t) => counts[t] > 0 || filter === t)
   const total = series.reduce((n, b) => n + b.entries.length, 0)
   const visible = active?.values ?? counts
+  const range = dateLabel(series[0].a) + ' – ' + dateLabel(series.at(-1)!.b - ms)
   return (
     <section className="chart" aria-label="Evidence volume over time">
       <div className="section-row chart-head">
         <div>
           <h2>Evidence volume</h2>
           <p aria-live="polite">
-            All markets · {active ? active.label + ' · ' : ''}
+            All markets · {active ? active.label : range} ·{' '}
             {formatCount(active?.entries.length ?? total, 'record')}
             {!active && (
               <>
@@ -109,54 +129,68 @@ function ActivityChart({
           ))}
         </select>
       </div>
-      <div className="plot" onMouseLeave={() => setFocus(undefined)}>
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className={'gridline' + (i === 0 ? ' bottom' : '')}
-            style={{ bottom: (i * 100) / 3 + '%' }}
-          >
-            <span>{step * i}</span>
+      <div className="chart-frame" data-earlier={earlier || undefined}>
+        <div
+          className="chart-scroll"
+          ref={scroller}
+          style={{ '--periods': total ? series.length : 0 } as CSSProperties}
+          onScroll={(e) => setEarlier(e.currentTarget.scrollLeft > 1)}
+        >
+          <div className="plot" onMouseLeave={() => setFocus(undefined)}>
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className={'gridline' + (i === 0 ? ' bottom' : '')}
+                style={{ bottom: (i * 100) / 3 + '%' }}
+              >
+                <span>{step * i}</span>
+              </div>
+            ))}
+            {series.map(({ label, entries, values }, i) => {
+              const description = tones
+                .filter((t) => values[t])
+                .map((t) => values[t] + ' ' + toneNames[t])
+                .join(', ')
+              return (
+                <button
+                  disabled={!entries.length}
+                  key={i}
+                  className={'period' + (active && i !== focus ? ' dim' : '')}
+                  aria-label={label + ' · ' + description}
+                  onMouseEnter={() => setFocus(i)}
+                  onFocus={() => setFocus(i)}
+                  onBlur={() => setFocus(undefined)}
+                  onClick={() => setDetail(i)}
+                >
+                  {chartTones.map((t) =>
+                    values[t] ? (
+                      <span
+                        key={t}
+                        className={'bar fill-' + t}
+                        style={{ height: (100 * values[t]) / top + '%' }}
+                      />
+                    ) : null,
+                  )}
+                </button>
+              )
+            })}
+            {!total && <div className="no-period">No records for this period</div>}
           </div>
-        ))}
-        {series.map(({ label, entries, values }, i) => {
-          const description = tones
-            .filter((t) => values[t])
-            .map((t) => values[t] + ' ' + toneNames[t])
-            .join(', ')
-          return (
-            <button
-              disabled={!entries.length}
-              key={i}
-              className={'period' + (active && i !== focus ? ' dim' : '')}
-              aria-label={label + ' · ' + description}
-              onMouseEnter={() => setFocus(i)}
-              onFocus={() => setFocus(i)}
-              onBlur={() => setFocus(undefined)}
-              onClick={() => setDetail(i)}
-            >
-              {chartTones.map((t) =>
-                values[t] ? (
-                  <span
-                    key={t}
-                    className={'bar fill-' + t}
-                    style={{ height: (100 * values[t]) / top + '%' }}
-                  />
-                ) : null,
-              )}
-            </button>
-          )
-        })}
-        {!total && <div className="no-period">No records for this period</div>}
-      </div>
-      <div className="chart-labels">
-        {[0, 0.33, 0.66, 1].map((p, i) => (
-          <span key={i}>
-            {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
+          <div className="chart-labels">
+            {[0, 0.33, 0.66, 1].map((p, i) => (
+              <span key={i}>
+                {dateLabel(p === 1 ? series.at(-1)!.b - ms : series[Math.round((series.length - 1) * p)].a)}
+              </span>
+            ))}
+          </div>
+        </div>
+        {earlier && (
+          <span className="chart-earlier" aria-hidden>
+            <ChevronLeft size={13} /> Earlier
           </span>
-        ))}
+        )}
       </div>
-      <div className="legend">
+      <div className="legend" role="group" aria-label="Sentiment">
         {tones.map((t) => (
           <button
             key={t}
@@ -189,6 +223,30 @@ const rankLabel = {
   watch: 'What to watch',
   hold: 'Missing evidence',
 }
+
+function ActionChip({ action, label, tone }: { action?: Decision['action']; label: string; tone: string }) {
+  const Icon = action && actionIcons[action]
+  return (
+    <span className={'chip tone-' + tone}>
+      {Icon && <Icon size={12} />}
+      {label}
+    </span>
+  )
+}
+
+function DecisionPlan({ decision, className }: { decision: Decision; className: string }) {
+  return (
+    <dl className={className}>
+      {decisionLines(decision).map(({ label, value }, i) => (
+        <div key={i}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 function Basis({
   finding,
   index,
@@ -227,66 +285,67 @@ function Basis({
   ]
     .filter(Boolean)
     .join(' + ')
-  if (detailed) {
-    return (
-      <p className="basis">
-        {counts && (
+  return (
+    <div className="basis">
+      <p className="finding-stats">
+        {product.country && (
           <>
-            {product.country} friction · {counts}
-            <br />
+            <strong>{product.country}</strong>
+            {' · '}
           </>
         )}
-        All matches · {context}.{' '}
-        {finding.counterIds.length > 0 && 'Positive experiences are in a separate tab.'}
-        {event && (
+        <span>
+          <i className="fill-negative" />
+          {formatCount(negative + mixed, 'report')} of friction
+        </span>
+        {' · '}
+        <span>
+          <i className="fill-positive" />
+          {positive} positive
+        </span>
+        {neutral > 0 && (
           <>
-            {' '}
-            <br />
-            Separate observation in {product.name} · “{event.text}” ({event.numerator} of {event.denominator})
+            {' · '}
+            <span>
+              <i className="fill-neutral" />
+              {neutral} neutral
+            </span>
           </>
         )}
       </p>
-    )
-  }
-  return (
-    <p className="basis">
-      <strong>{product.country}</strong> · {formatCount(negative + mixed, 'report')} of friction · {positive}{' '}
-      positive
-      {neutral > 0 && ' · ' + neutral + ' neutral'}
-      {counts && (
-        <>
-          <br />
-          Friction by product · {counts}
-        </>
+      <dl className="finding-facts">
+        {counts && (
+          <div>
+            <dt>Friction by product</dt>
+            <dd>{counts}</dd>
+          </div>
+        )}
+        <div>
+          <dt>All matches</dt>
+          <dd>{context}</dd>
+        </div>
+        {event && (
+          <div>
+            <dt>Separate observation</dt>
+            <dd>
+              {detailed && <>“{event.text}” · </>}
+              {event.numerator} of {event.denominator} in {product.name} hit this barrier
+            </dd>
+          </div>
+        )}
+      </dl>
+      {!market.length && (
+        <p className="finding-note">All matches are outside this market or have no country.</p>
       )}
-      <br />
-      All matches · {context}
-      {event && (
-        <>
-          <br />
-          Separate observation · {event.numerator} of {event.denominator} in {product.name} hit this barrier
-        </>
-      )}
-      {!market.length && ' · All matches are outside this market or have no country.'}
-    </p>
+    </div>
   )
 }
 
-export function Brief({
-  data,
-  act,
-  busy,
-  index,
-  view,
-  add,
-  openInbox,
-  openWatch,
-  openFinding,
-  review,
-}: BriefProps) {
+export function Brief({ data, index, view, add, openInbox, openWatch, openFinding, review }: BriefProps) {
   const w = data.workspace,
     a = w.analysis,
     top = a?.findings[0]
+  const reviewer = data.user.role === 'reviewer'
   const gap = questionGap(w)
   const chosen = top && currentDecision(w, top)
   const flagged = index.tally(w.evidence).review
@@ -296,6 +355,7 @@ export function Brief({
     </button>
   ) : null
   const [sort, setSort] = useState('priority')
+  const [method, setMethod] = useState(false)
   const list = [...(a?.findings ?? [])]
   const all = (f: Finding) => index.getRows([...f.evidenceIds, ...f.counterIds])
   if (sort === 'evidence') list.sort((l, r) => all(r).length - all(l).length)
@@ -303,122 +363,176 @@ export function Brief({
     const levels = { high: 0, medium: 1, low: 2 }
     list.sort((l, r) => levels[l.confidence] - levels[r.confidence])
   }
-  const [method, setMethod] = useState(false)
   const products = [...new Set([w.product.name, ...w.product.competitors.map((c) => c.name)])]
   const contra = top?.counterIds.map((id) => index.rows.get(id)).find(Boolean)
   const largest = Math.max(1, ...list.map((f) => all(f).length))
+  const charted = w.evidence.filter((e) => w.sources.some((s) => s.id === e.sourceId && s.enabled))
+  const recent = within(charted, 90).length > 0
+  const totals = products.map((p) => w.evidence.filter((e) => e.product === p).length)
+  const most = Math.max(1, ...totals)
   if (!w.evidence.length)
     return (
       <section className="panel">
         <Empty
-          title="Turn feedback into a decision"
+          headingLevel={2}
+          title="Turn customer feedback into decisions"
           icon={<FileSearch />}
           body={
-            data.user.role === 'reviewer'
-              ? w.product.question
+            reviewer
+              ? w.setupRequired
+                ? 'An owner or analyst can set up customer research.'
+                : w.product.question
               : w.setupRequired
-                ? 'Your website research is available in Overview. Add your market and question to start analyzing customer feedback.'
-                : 'Add customer interviews, support conversations or reviews to understand what people need. Website observations stay separate in Overview.'
+                ? 'Add a market and question, then import customer feedback.'
+                : 'Import interviews, support conversations or reviews.'
           }
         >
-          {data.user.role !== 'reviewer' && (
+          <ul className="research-steps">
+            <li>
+              <ListOrdered size={17} />
+              <b>Ranked findings</b>
+              <span>Topics by repeated friction</span>
+            </li>
+            <li>
+              <Quote size={17} />
+              <b>Cited quotes</b>
+              <span>Each finding cites its records</span>
+            </li>
+            <li>
+              <BookOpenCheck size={17} />
+              <b>Decision log</b>
+              <span>Tests, launches and follow-ups</span>
+            </li>
+          </ul>
+          {!reviewer && (
             <button className="btn primary" onClick={add}>
               <Plus size={16} /> {w.setupRequired ? 'Set up customer research' : 'Add evidence'}
             </button>
           )}
-          <button className="text-action" onClick={() => openWatch()}>
-            View watchlist <ArrowRight size={15} />
-          </button>
+          {!w.setupRequired && (
+            <button className="text-action research-link" onClick={() => openWatch()}>
+              View competitors <ArrowRight size={15} />
+            </button>
+          )}
         </Empty>
       </section>
     )
   if (!a)
     return (
-      <div className="brief-stack">
-        <section className="panel">
-          <Empty
-            icon={<Activity />}
-            title="No current brief"
-            body={w.analysisError || 'Run analysis to group the evidence and prepare a decision.'}
-          >
-            <button className="btn" onClick={() => openInbox()}>
-              View evidence
-            </button>
-          </Empty>
-        </section>
-      </div>
+      <section className="panel">
+        <Empty
+          headingLevel={2}
+          icon={<Activity />}
+          title="No current brief"
+          body={
+            w.analysisError ||
+            (reviewer ? 'An owner or analyst can run the analysis.' : 'Run analysis to rank findings.')
+          }
+        >
+          <div className="brief-ready">
+            <Files size={15} /> {formatCount(w.evidence.length, 'customer record')} ready
+          </div>
+          <button className="btn" onClick={() => openInbox()}>
+            View evidence
+          </button>
+        </Empty>
+      </section>
     )
+  const LeadIcon = chosen ? actionIcons[chosen.action] : Sparkles
   return (
     <div className="brief-stack">
-      <div className="highlights">
+      <div className={'highlights' + (recent ? '' : ' brief-solo')}>
         <article className="lead-insight">
           {gap ? (
-            <>
-              <div className="row priority">
-                <FileSearch size={15} /> More evidence needed
-              </div>
-              <h2>We can’t answer this question yet</h2>
-              <p className="basis">0 matching feedback items · {w.product.country}</p>
-              <p>{gap}</p>
-              {chosen && (
-                <div className="team-plan">
-                  <p>
-                    <strong>
-                      {top?.theme} · {decisionNames[chosen.action]}
-                    </strong>
-                  </p>
-                  {decisionSummary(chosen).map((line, i) => (
-                    <p key={i}>{line}</p>
-                  ))}
+            <div className="lead-grid">
+              <div className="lead-main">
+                <div className="lead-top">
+                  <span className="priority">
+                    <FileSearch size={14} /> More evidence needed
+                  </span>
                 </div>
-              )}
-              <div className="lead-actions gap-actions">
-                {data.user.role !== 'reviewer' && (
+                <h2>We can’t answer this question yet</h2>
+                <p className="lead-claim">{gap}</p>
+              </div>
+              <div className="lead-evidence">
+                <div className="basis">
+                  <p className="finding-stats">
+                    {w.product.country && (
+                      <>
+                        <strong>{w.product.country}</strong>
+                        {' · '}
+                      </>
+                    )}
+                    <span>0 matching feedback items</span>
+                  </p>
+                </div>
+                {chosen && (
+                  <div className="lead-plan">
+                    <b>
+                      {top?.theme} · {decisionNames[chosen.action]}
+                    </b>
+                    <DecisionPlan decision={chosen} className="finding-facts" />
+                  </div>
+                )}
+              </div>
+              <div className="lead-actions">
+                {!reviewer && (
                   <button className="btn primary" onClick={add}>
-                    Add evidence
+                    <Plus size={15} /> Add evidence
                   </button>
                 )}
                 <button className="text-action" onClick={() => openWatch(true)}>
-                  {data.user.role === 'reviewer' ? 'View watchlist' : 'Check question and market'}
+                  {reviewer ? 'View question and market' : 'Check question and market'}
                 </button>
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              <div className="row priority">
-                <Sparkles size={15} />
-                {chosen ? 'Team decision' : top ? rankLabel[top.recommendation] : 'Review needed'}
-                {top && <span> / </span>}
-                {top?.theme}
+            <div className="lead-grid">
+              <div className="lead-main">
+                <div className="lead-top">
+                  <span className="priority">
+                    <LeadIcon size={14} />
+                    {chosen
+                      ? 'Team decision · ' + decisionNames[chosen.action]
+                      : top
+                        ? rankLabel[top.recommendation]
+                        : 'Review needed'}
+                  </span>
+                  {top && <span className="lead-theme">{top.theme}</span>}
+                </div>
+                <h2>{top?.title ?? 'Gather more evidence'}</h2>
+                {chosen ? (
+                  <div className="lead-plan">
+                    <DecisionPlan decision={chosen} className="finding-facts" />
+                    {!!chosen.evidenceChanges?.length && (
+                      <p className="lead-alert">
+                        <Flag size={14} /> Supporting details changed; recheck this decision.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="lead-claim">{top?.test ?? a.summary}</p>
+                )}
               </div>
-              <h2>{chosen ? decisionNames[chosen.action] : (top?.title ?? 'Gather more evidence')}</h2>
-              {top && <Basis finding={top} index={index} data={data} />}
-              {chosen ? (
-                <div className="team-plan">
-                  {decisionSummary(chosen).map((line, i) => (
-                    <p key={i}>{line}</p>
-                  ))}
-                  {!!chosen.evidenceChanges?.length && (
-                    <p>Supporting details changed. Recheck this decision.</p>
+              {top && (
+                <div className="lead-evidence">
+                  <Basis finding={top} index={index} data={data} />
+                  {contra ? (
+                    <button className="counter-quote" onClick={() => view(contra)}>
+                      <Scale size={15} />
+                      <span>
+                        <b>
+                          Positive experience · {contra.product} · {kindNames[contra.kind]}
+                        </b>
+                        <q>{contra.text}</q>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ) : (
+                    <p className="no-counter">No positive experiences on this topic.</p>
                   )}
                 </div>
-              ) : (
-                <p>{top?.test ?? a.summary}</p>
               )}
-              {top && contra ? (
-                <button className="counter-quote" onClick={() => view(contra)}>
-                  <Scale size={15} aria-hidden />
-                  <span>
-                    <b>
-                      Positive experience · {contra.product} · {kindNames[contra.kind]}
-                    </b>{' '}
-                    “{contra.text}”
-                  </span>
-                  <ChevronRight size={14} />
-                </button>
-              ) : top ? (
-                <p className="no-counter">No separate positive experiences identified.</p>
-              ) : null}
               <div className="lead-actions">
                 {top ? (
                   <>
@@ -436,19 +550,16 @@ export function Brief({
                   </button>
                 )}
               </div>
-            </>
+            </div>
           )}
         </article>
-        <ActivityChart
-          index={index}
-          rows={w.evidence.filter((e) => w.sources.some((s) => s.id === e.sourceId && s.enabled))}
-          view={view}
-        />
+        {recent && <ActivityChart index={index} rows={charted} view={view} />}
       </div>
       {reviewLink && (
-        <div className="row">
+        <div className="brief-flagged">
+          <Flag size={15} />
           {reviewLink}
-          <span className="muted footnote">Excluded from recommendations until reviewed.</span>
+          <span>Excluded from recommendations until reviewed.</span>
         </div>
       )}
       {!!list.length && (
@@ -478,7 +589,7 @@ export function Brief({
           </div>
           <div className="f-row f-head" aria-hidden>
             <span>#</span>
-            <span>Theme</span>
+            <span>Topic</span>
             <span>Evidence</span>
             <span>Strength</span>
             <span>Next step</span>
@@ -495,23 +606,33 @@ export function Brief({
               ...(context ? [formatCount(context, 'event or release', 'events or releases')] : []),
             ].join(', ')
             const alert = f.trends.some((t) => t.alert)
+            const rank = String(a.findings.indexOf(f) + 1).padStart(2, '0')
+            const note = reviewed
+              ? 'Team decision · ' + decisionNames[reviewed.action]
+              : relevant
+                ? f.title
+                : 'Outside this question or market'
+            const step = reviewed
+              ? decisionNames[reviewed.action]
+              : relevant
+                ? actions[f.recommendation]
+                : 'Context'
             return (
-              <button key={f.id} className="f-row f-line" onClick={() => openFinding(f)}>
-                <span className="rank">{String(a.findings.indexOf(f) + 1).padStart(2, '0')}</span>
+              <button
+                key={f.id}
+                className="f-row f-line"
+                data-context={relevant ? undefined : true}
+                onClick={() => openFinding(f)}
+              >
+                <span className="rank">{rank}</span>
                 <span className="f-topic">
                   <b>{f.theme}</b>
                   {reviewed && <span className="logged">Logged</span>}
                   {alert && <span className="alert-label">Trend</span>}
-                  <small>
-                    {reviewed
-                      ? 'Team decision · ' + decisionNames[reviewed.action]
-                      : relevant
-                        ? f.title
-                        : 'Outside this question or market'}
-                  </small>
+                  <small>{note}</small>
                 </span>
                 <span className="f-evidence" title={summary}>
-                  <span className="f-track" aria-label={summary}>
+                  <span className="f-track">
                     {chartTones.map((t) =>
                       counts[t] > 0 ? (
                         <i
@@ -528,6 +649,7 @@ export function Brief({
                   <span>
                     {rows.length}
                     <span className="f-unit"> {rows.length === 1 ? 'record' : 'records'}</span>
+                    {summary && <span className="f-summary"> ({summary})</span>}
                   </span>
                 </span>
                 <span className="certainty">
@@ -536,19 +658,16 @@ export function Brief({
                     <i />
                     <i />
                   </span>
-                  {f.confidence}
+                  <span>{f.confidence}</span>
                 </span>
-                <Chip
-                  label={
-                    reviewed
-                      ? decisionNames[reviewed.action]
-                      : relevant
-                        ? actions[f.recommendation]
-                        : 'Context'
-                  }
+                <ActionChip
+                  action={reviewed?.action ?? (relevant ? f.recommendation : undefined)}
+                  label={step}
                   tone={reviewed || !relevant ? 'neutral' : f.recommendation}
                 />
-                <ChevronRight size={16} className="end-arrow" />
+                <span className="end-arrow">
+                  <ChevronRight size={16} />
+                </span>
               </button>
             )
           })}
@@ -558,33 +677,34 @@ export function Brief({
         <div className="section-row panel-top">
           <h2>Product coverage</h2>
           <button className="text-action" onClick={() => openWatch()}>
-            Watchlist <ArrowRight size={14} />
+            Competitors <ArrowRight size={14} />
           </button>
         </div>
         <div className="coverage-grid">
-          {products.map((p, i) => {
-            const n = w.evidence.filter((e) => e.product === p).length
-            return (
-              <button key={p} onClick={() => openInbox(p)}>
-                <Badge name={p} company={i === 0} />
-                <span>
-                  <b>{p}</b>
-                  <small>{formatCount(n, 'record')}</small>
-                </span>
-              </button>
-            )
-          })}
+          {products.map((p, i) => (
+            <button
+              key={p}
+              style={{ '--share': (100 * totals[i]) / most + '%' } as CSSProperties}
+              onClick={() => openInbox(p)}
+            >
+              <Badge name={p} company={i === 0} />
+              <span>
+                <b>{p}</b>
+                <small>{formatCount(totals[i], 'record')}</small>
+              </span>
+            </button>
+          ))}
         </div>
       </section>
       <div className="brief-footer">
-        <span>Analyzed locally</span>
+        <span>Analyzed locally · {formatDate(a.generatedAt, true, true)}</span>
         <button className="text-action" onClick={() => setMethod(true)}>
           Review method <CircleHelp size={14} />
         </button>
       </div>
       {method && (
         <Modal title="How to read this brief" overline={w.product.name} close={() => setMethod(false)}>
-          <div className="stack">
+          <div className="stack brief-method">
             <p>{a.summary}</p>
             {reviewLink}
             <dl className="pairs">
@@ -612,26 +732,36 @@ export function Brief({
                 <dd>{formatDate(a.generatedAt, true, true)}</dd>
               </div>
             </dl>
-            <p>
-              We match the question to topics or words in feedback from the selected market. For a broad
-              question we also check the alternatives. Review the matches, as the wording can miss related
-              feedback. We prioritize repeated problems with your app, then problems across products. A
-              suggested test needs at least two reports of friction with your app and one with another product
-              in {w.product.country}, with more reports of friction than positive and neutral reports
-              combined. A neutral label can mean the tone was unclear.
-            </p>
-            <p>
-              High strength means a proposed test also has a matching event with at least two observed
-              occurrences of the barrier. Medium means a known topic has at least two local friction reports
-              and the same majority. All other findings have low strength. These labels describe support for
-              investigating a problem. They cannot predict lift. Check the original wording. The model can
-              miss implied criticism or attach it to the wrong topic.
-            </p>
-            <p>
-              Each bar counts distinct records for that theme across markets. Negative and mixed reports count
-              as friction. Events and releases are separate from reports. One record can have different
-              sentiments on two themes. The activity chart counts the whole record once by UTC date.
-            </p>
+            <section>
+              <h3>How topics are matched</h3>
+              <p>
+                We match the question to topics or words in feedback from the selected market. For a broad
+                question we also check the alternatives. Review the matches, as the wording can miss related
+                feedback. We prioritize repeated problems with your app, then problems across products. A
+                suggested test needs at least two reports of friction with your app and one with another
+                product in {w.product.country}, with more reports of friction than positive and neutral
+                reports combined. A neutral label can mean the tone was unclear.
+              </p>
+            </section>
+            <section>
+              <h3>Evidence strength</h3>
+              <p>
+                High strength means a proposed test also has a matching event with at least two observed
+                occurrences of the barrier. Medium means a known topic has at least two local friction reports
+                and the same majority. All other findings have low strength. These labels describe support for
+                investigating a problem. They cannot predict lift. Check the original wording. The model can
+                miss implied criticism or attach it to the wrong topic.
+              </p>
+            </section>
+            <section>
+              <h3>How records are counted</h3>
+              <p>
+                Each bar counts distinct records for that theme across markets. Negative and mixed reports
+                count as friction. Events and releases are separate from reports. One record can have
+                different sentiments on two themes. The activity chart counts the whole record once by UTC
+                date.
+              </p>
+            </section>
           </div>
         </Modal>
       )}
@@ -686,16 +816,14 @@ export function FindingDialog({
       }
     >
       <div className="stack">
-        <p>{f.summary}</p>
+        <p className="finding-summary">{f.summary}</p>
         <Basis finding={f} index={index} data={data} detailed />
         {chosen && (
           <div className="decision-context">
-            {decisionSummary(chosen).map((line, i) => (
-              <p key={i}>{line}</p>
-            ))}
+            <DecisionPlan decision={chosen} className="pairs" />
           </div>
         )}
-        {!relevant && <p>This topic does not answer the current question in this market.</p>}
+        {!relevant && chosen && <p className="finding-note">Outside the current question or market.</p>}
         {relevant && !chosen && (
           <details className="extra">
             <summary>Suggested approach and measures</summary>
@@ -720,7 +848,7 @@ export function FindingDialog({
           </details>
         )}
         {data.user.role !== 'analyst' && (
-          <div>
+          <div className="finding-actions">
             <button className="btn primary" onClick={decide}>
               <BookOpen size={15} /> Log decision
             </button>
@@ -737,13 +865,13 @@ export function FindingDialog({
         ) : (
           <div className="stack">
             <p className="muted">
-              The last two complete 14-day windows are compared within the same product, country, language and
-              source. An alert signals a change worth checking. It does not identify a cause.
+              Compares the last two complete 14-day windows per product, country, language and source. An
+              alert flags a change, not its cause.
             </p>
             {f.trends.length ? (
               f.trends.map((t, i) => (
-                <div key={i} className="decision-context">
-                  <div className="row">
+                <div key={i} className="finding-trend">
+                  <div className="section-row">
                     <b>
                       {t.product} · {t.country} · {t.language}
                     </b>

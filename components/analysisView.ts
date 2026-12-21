@@ -1,5 +1,21 @@
-import type { Workspace, Evidence, Observation } from '../lib/types'
-import { sentiments } from './ui'
+import {
+  Activity,
+  CirclePause,
+  CircleX,
+  ClipboardList,
+  Eye,
+  FlaskConical,
+  LifeBuoy,
+  MessageCircle,
+  MessagesSquare,
+  Mic,
+  Star,
+  Tag,
+  type LucideIcon,
+} from 'lucide-react'
+import type { Workspace, Evidence, Observation, Kind, Decision } from '../lib/types'
+import { decisionSummary } from '../lib/brief'
+import { formatDate, sentiments } from './ui'
 
 export function organize(w: Workspace) {
   const rows = new Map(w.evidence.map((e) => [e.id, e]))
@@ -28,3 +44,33 @@ export function organize(w: Workspace) {
 }
 export type Index = ReturnType<typeof organize>
 export const chartTones = [...sentiments, 'review' as const, 'unclassified' as const]
+
+export const kindIcons: Record<Kind, LucideIcon> = {
+  review: Star,
+  support: LifeBuoy,
+  interview: Mic,
+  survey: ClipboardList,
+  event: Activity,
+  release: Tag,
+  social: MessageCircle,
+}
+export const actionIcons: Record<Decision['action'], LucideIcon> = {
+  test: FlaskConical,
+  interview: MessagesSquare,
+  watch: Eye,
+  hold: CirclePause,
+  dismiss: CircleX,
+}
+
+// decisionSummary lines read "Label — value"; split them for a label/value layout.
+export function decisionLines(d: Decision) {
+  return decisionSummary(d).map((line) => {
+    const at = line.indexOf(' — ')
+    return at > 0 ? { label: line.slice(0, at), value: line.slice(at + 3) } : { label: 'Note', value: line }
+  })
+}
+
+// Month and day, plus the year only when it is not the current one.
+export function shortDate(value: string) {
+  return formatDate(value, new Date(value).getUTCFullYear() !== new Date().getUTCFullYear())
+}

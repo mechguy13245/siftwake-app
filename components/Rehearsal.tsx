@@ -1,6 +1,6 @@
 'use client'
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Check, FlaskConical, RotateCcw } from 'lucide-react'
+import { ArrowRight, Check, FlaskConical, Play, RotateCcw } from 'lucide-react'
 import type { Act, RecordInput, Snapshot } from '../lib/types'
 import { ErrorText, Modal } from './ui'
 import './rehearsal.css'
@@ -15,23 +15,32 @@ const checks = [
   ['Return flight', 'Departure on January 20', false],
 ] as const
 
+/** The fictional usability task available to a named study, if any. */
+export function rehearsalStudy(name: string) {
+  const study = name.trim().toLowerCase()
+  return study === 'vidlash' ? 'video' : study === 'gateleaf' ? 'travel' : undefined
+}
+
 // The facilitator keeps the device. No names, raw interviews, files, payment
 // details or travel documents are needed for either observed task.
 export function Rehearsal({ data, act, busy }: Props) {
   const { product, demo } = data.workspace
   const [open, setOpen] = useState(false)
-  if (demo || !/^(vidlash|gateleaf)$/i.test(product.name.trim())) return null
-  const travel = product.name.toLowerCase().trim() === 'gateleaf'
+  const study = rehearsalStudy(product.name)
+  if (demo || !study) return null
+  const travel = study === 'travel'
   const title = travel ? 'Trip change checklist' : 'Correction costs'
   return (
-    <section className="panel rehearsal">
-      <div>
-        <div className="eyebrow">Research rehearsal</div>
+    <div className="panel rehearsal">
+      <span className="rehearsal-icon">
+        <FlaskConical size={18} aria-hidden />
+      </span>
+      <div className="rehearsal-copy">
         <h3>{title}</h3>
         <p>Practice a task with fictional data or record an authorized usability observation.</p>
       </div>
       <button className="btn" disabled={busy} type="button" onClick={() => setOpen(true)}>
-        <FlaskConical size={16} />
+        <Play size={15} aria-hidden />
         Open task
       </button>
       {open && (
@@ -44,7 +53,7 @@ export function Rehearsal({ data, act, busy }: Props) {
           title={title}
         />
       )}
-    </section>
+    </div>
   )
 }
 
@@ -188,7 +197,9 @@ function Session({
             </>
           ) : !response ? (
             <>
-              <p className="eyebrow">{observed ? 'Observed task' : 'Practice only'} · fictional data</p>
+              <p className="rehearsal-mode">
+                {observed ? 'Observed task' : 'Practice only'} · fictional data
+              </p>
               {travel ? (
                 <>
                   <p>

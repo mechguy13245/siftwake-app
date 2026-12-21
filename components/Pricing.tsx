@@ -67,8 +67,8 @@ export function Pricing({
         <div>
           <h2 id="pricing-workflow">Explore the research workflow today</h2>
           <p>
-            Every plan includes these studio tools today. Existing source permissions and workspace limits
-            still apply.
+            The current studio supports these tools. Plan-specific allowances will be published before
+            checkout opens. Existing source permissions and workspace limits still apply.
           </p>
           <a className="btn" href="https://siftwake.vercel.app/#brief">
             Explore the sample brief

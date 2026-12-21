@@ -5,6 +5,9 @@ export type SiteProfile = {
   category: string
   audience: string
   citations?: { url: string; title: string }[]
+  /** Result of the latest website check of your own product, like a competitor's. */
+  checkedAt?: string
+  error?: string
 }
 export type DiscoveredCompetitor = {
   name: string

@@ -127,8 +127,13 @@ test('creation progress rotates at five seconds, preserves a failed draft and re
   const name = modal.locator('input[name="name"]')
   const country = modal.locator('input[name="country"]')
   const question = modal.locator('textarea[name="question"]')
+  const details = modal.getByRole('button', { name: 'Add customer research details (optional)', exact: true })
   await website.fill(longDomain)
-  await name.fill('Patient workspace')
+  // Website research names the product from the site, so website mode never asks for a name.
+  await expect(name).toBeHidden()
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await details.click()
+  await expect(details).toHaveAttribute('aria-expanded', 'true')
   await country.fill('India')
   await question.fill('Which onboarding step needs work?')
   await modal.getByRole('button', { name: 'Create workspace', exact: true }).click()
@@ -137,12 +142,13 @@ test('creation progress rotates at five seconds, preserves a failed draft and re
   const timer = progress.getByTestId('research-elapsed')
   try {
     await expect(progress).toBeVisible()
+    // The form, including the submit button, hides; focus moves to the progress instead of the page.
+    await expect(progress).toBeFocused()
     await expect(status).toContainText('Understanding your product')
     await expect(timer).toHaveText('0:00 elapsed')
     await expect(modal.locator('fieldset')).toHaveAttribute('hidden')
     await expect(website).toHaveCount(1)
     await expect(website).toBeHidden()
-    await expect(name).toHaveValue('Patient workspace')
     await expect(modal.getByRole('button', { name: 'Close dialog' })).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(modal).toBeVisible()
@@ -163,7 +169,7 @@ test('creation progress rotates at five seconds, preserves a failed draft and re
     expect(requests[0]).toMatchObject({
       action: 'discoverCreate',
       url: longDomain,
-      name: 'Patient workspace',
+      name: '',
       country: 'IN',
       question: 'Which onboarding step needs work?',
     })
@@ -201,11 +207,12 @@ test('creation progress rotates at five seconds, preserves a failed draft and re
     await expect(modal.getByRole('alert')).toContainText('Please retry')
     await expect(website).toBeVisible()
     await expect(website).toHaveValue(longDomain)
-    await expect(name).toHaveValue('Patient workspace')
+    await expect(details).toHaveAttribute('aria-expanded', 'true')
     await expect(country).toHaveValue('India')
     await expect(question).toHaveValue('Which onboarding step needs work?')
     await modal.getByRole('button', { name: 'Create workspace', exact: true }).click()
     await expect(progress).toBeVisible()
+    await expect(progress).toBeFocused()
     await expect(status).toContainText('Understanding your product')
     await expect(timer).toHaveText('0:00 elapsed')
     expect(requests).toHaveLength(2)

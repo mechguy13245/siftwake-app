@@ -1,21 +1,20 @@
 'use client'
-import { useEffect, useLayoutEffect, useState, useMemo, useRef, type FormEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useState, useMemo, useRef } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
   BookOpenCheck,
   Check,
   CheckCircle2,
+  ChevronRight,
   ChevronsUpDown,
   Database,
   Download,
   Files,
   Folders,
   FlaskConical,
-  Focus,
   Layers,
   LayoutDashboard,
-  LoaderCircle,
   LogOut,
   LockKeyhole,
   Menu,
@@ -23,12 +22,14 @@ import {
   RefreshCw,
   Settings2,
   Tags,
+  Users2,
   X,
 } from 'lucide-react'
 import type { Snapshot, Act, Evidence, Finding, ControlProps } from '../lib/types'
 import { exportBlockers, questionGap } from '../lib/brief'
-import { CountryField } from '../components/CountryField'
-import { Control } from '../components/Control'
+import { Control, ResearchSetup } from '../components/Control'
+import { Competitors } from '../components/Competitors'
+import { CreateWorkspace } from '../components/CreateWorkspace'
 import { Portfolio } from '../components/Portfolio'
 import { Pricing } from '../components/Pricing'
 import { AccountAuth, AuthShell } from '../components/AccountAuth'
@@ -42,24 +43,27 @@ import {
 } from '../components/Evidence'
 import { Decisions, DecisionDetail, LogDecision } from '../components/Decisions'
 import { Brief, FindingDialog } from '../components/Brief'
-import { Discovery } from '../components/Discovery'
 import { Overview } from '../components/Overview'
-import { ResearchProgress } from '../components/ResearchProgress'
 import { organize } from '../components/analysisView'
 import { Brand, Badge, Chip, ErrorText, Modal, iso, formatCount, formatDate } from '../components/ui'
 
 const nav = {
   brief: { key: 'Overview', icon: LayoutDashboard },
   report: { key: 'Decision brief', icon: Layers },
-  evidence: { key: 'Evidence', icon: Files },
+  evidence: { key: 'Customer evidence', icon: Files },
   decisions: { key: 'Decisions', icon: BookOpenCheck },
-  watchlist: { key: 'Watchlist', icon: Focus },
+  watchlist: { key: 'Competitors', icon: Users2 },
   sources: { key: 'Sources', icon: Database },
   settings: { key: 'Settings', icon: Settings2 },
   pricing: { key: 'Pricing', icon: Tags },
 }
 type Tab = keyof typeof nav
 const order = Object.keys(nav) as Tab[]
+const groups: { label: string; tabs: Tab[] }[] = [
+  { label: 'Competitor intelligence', tabs: ['brief', 'watchlist'] },
+  { label: 'Customer research', tabs: ['report', 'evidence', 'decisions'] },
+  { label: 'Workspace', tabs: ['sources', 'settings', 'pricing'] },
+]
 function currentTab() {
   const id = location.hash.slice(1).split('?')[0] as Tab
   return order.includes(id) ? id : 'brief'
@@ -133,6 +137,9 @@ const successes: Record<string, string> = {
   outcome: 'Outcome recorded',
   approve: 'Brief approved',
 }
+/** Website research actions. Their request can succeed while some pages could not be read. */
+const researchActions = ['discover', 'discoverCreate', 'discoveryRefresh']
+type Notice = { text: string; warning: boolean; expanded?: boolean }
 
 export default function Page() {
   const [data, setData] = useState<Snapshot>()
@@ -141,7 +148,7 @@ export default function Page() {
   const [local, setLocal] = useState(false)
   const [pending, setPending] = useState('')
   const lock = useRef(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<Notice>()
   const opened = useRef('')
   const [tab, setTab] = useState<Tab>('brief')
   useEffect(() => {
@@ -181,8 +188,7 @@ export default function Page() {
         opened.current = snapshot.workspace.id
         if (!snapshot.workspaces.some((ws) => ws.id === storedWorkspace())) rememberWorkspace()
         else if (active) rememberWorkspace(snapshot.workspace.id)
-        const initialTab =
-          snapshot.workspace.setupRequired && !snapshot.workspace.discovery ? 'watchlist' : currentTab()
+        const initialTab = currentTab()
         writeRoute(initialTab, snapshot.workspace.id, routeFilter(snapshot.workspace), true)
         setTab(initialTab)
         setData(snapshot)
@@ -247,10 +253,11 @@ export default function Page() {
     }
   }, [data, loading, problem])
   useEffect(() => {
-    if (notice) {
-      const timer = setTimeout(() => setNotice(''), 4600)
-      return () => clearTimeout(timer)
-    }
+    // An expanded warning is being read, so it stays until dismissed.
+    if (!notice || notice.expanded) return
+    // Warnings explain what could not be read, so they stay up longer.
+    const timer = setTimeout(() => setNotice(undefined), notice.warning ? 9000 : 4600)
+    return () => clearTimeout(timer)
   }, [notice])
   function go(next: Tab, filter?: Filter) {
     writeRoute(next, opened.current, filter)
@@ -261,7 +268,7 @@ export default function Page() {
     if (lock.current) throw Error('Wait for the current request to finish.')
     lock.current = true
     setPending(action)
-    setNotice('')
+    setNotice(undefined)
     try {
       const response = await fetch('/api/studio', {
         method: 'POST',
@@ -316,14 +323,17 @@ export default function Page() {
           localStorage.setItem('helion.sessionChanged', String(Date.now()))
         } catch {}
       if (['create', 'discoverCreate', 'discover', 'discoveryRefresh', 'select', 'logout'].includes(action))
-        go(r.data?.workspace.setupRequired && !r.data.workspace.discovery ? 'watchlist' : 'brief')
+        go('brief')
       if ((action === 'login' || action === 'local') && r.data)
-        go(
-          r.data.workspace.setupRequired && !r.data.workspace.discovery ? 'watchlist' : currentTab(),
-          routeFilter(r.data.workspace),
-        )
-      if (r.data?.workspace.analysisError) setNotice(r.data.workspace.analysisError)
-      else if (r.message || successes[action]) setNotice(r.message || successes[action])
+        go(currentTab(), routeFilter(r.data.workspace))
+      const site = r.data?.workspace.discovery
+      const incomplete =
+        researchActions.includes(action) &&
+        !!site &&
+        (site.status !== 'ready' || !!site.error || !!site.profile.error)
+      if (r.data?.workspace.analysisError) setNotice({ text: r.data.workspace.analysisError, warning: true })
+      else if (r.message || successes[action])
+        setNotice({ text: r.message || successes[action], warning: incomplete })
       return r
     } catch (e) {
       throw e instanceof TypeError ? Error('Could not reach the studio. Check the connection and retry.') : e
@@ -332,24 +342,20 @@ export default function Page() {
       setPending('')
     }
   }
-  if (loading || problem)
+  if (problem)
     return (
       <main className="gate">
         <Brand />
-        {problem ? (
-          <>
-            <ErrorText message={problem} />
-            <button className="btn" onClick={() => location.reload()}>
-              Retry
-            </button>
-          </>
-        ) : (
-          <span className="row muted" role="status">
-            <LoaderCircle size={15} className="spin" /> Opening research workspace…
-          </span>
-        )}
+        <div className="gate-panel">
+          <ErrorText message={problem} />
+          <button className="btn" onClick={() => location.reload()}>
+            <RefreshCw size={15} />
+            Retry
+          </button>
+        </div>
       </main>
     )
+  if (loading) return <Skeleton />
   if (!data) return <Login local={local} act={act} busy={!!pending} />
   return (
     <>
@@ -362,16 +368,102 @@ export default function Page() {
         busy={!!pending}
         pending={pending}
       />
-      {notice && (
-        <div role="status" className="toast">
-          <CheckCircle2 size={16} />
-          {notice}
-          <button aria-label="Dismiss message" onClick={() => setNotice('')}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      {notice && <Toast notice={notice} update={setNotice} dismiss={() => setNotice(undefined)} />}
     </>
+  )
+}
+
+/** First load: the shape of the app frame instead of a spinner. It has no headings on purpose. */
+function Skeleton() {
+  return (
+    <div className="app-skeleton" aria-busy="true">
+      <p className="sr-only" role="status">
+        Loading workspace
+      </p>
+      <div className="rail" aria-hidden="true">
+        <Brand inverse />
+        <span className="bone bone-switch" />
+        {groups.map(({ label, tabs }) => (
+          <Fragment key={label}>
+            <span className="bone bone-eyebrow" />
+            {tabs.map((tab) => (
+              <span key={tab} className="bone bone-nav" />
+            ))}
+          </Fragment>
+        ))}
+      </div>
+      <div className="mobile-nav" aria-hidden="true">
+        <span className="bone bone-menu" />
+        <Brand />
+        <span className="bone bone-switcher" />
+      </div>
+      <div className="main" aria-hidden="true">
+        <div className="content">
+          <span className="bone bone-context" />
+          <span className="bone bone-title" />
+          <span className="bone bone-subtitle" />
+          <div className="skeleton-cards">
+            {['wide', '', ''].map((size, i) => (
+              <div key={i} className={'panel skeleton-card ' + size}>
+                <span className="bone" />
+                <span className="bone" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Phone toasts show a warning's first sentence; the rest stays in the live region and behind More. */
+function Toast({
+  notice,
+  update,
+  dismiss,
+}: {
+  notice: Notice
+  update: (next: Notice) => void
+  dismiss: () => void
+}) {
+  const end = notice.warning ? notice.text.search(/[.!?]\s/) : -1
+  const lead = end < 0 ? notice.text : notice.text.slice(0, end + 1)
+  const rest = end < 0 ? '' : notice.text.slice(end + 2)
+  return (
+    <div
+      role="status"
+      className="toast"
+      data-tone={notice.warning ? 'warning' : undefined}
+      data-expanded={notice.expanded || undefined}
+    >
+      {notice.warning ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+      <span className="toast-text">
+        {lead}
+        {rest && <span className="toast-rest"> {rest}</span>}
+      </span>
+      {rest && (
+        <button
+          className="toast-more"
+          aria-expanded={!!notice.expanded}
+          onClick={() => update({ ...notice, expanded: !notice.expanded })}
+        >
+          {notice.expanded ? 'Less' : 'More'}
+        </button>
+      )}
+      <button aria-label="Dismiss message" onClick={dismiss}>
+        <X size={15} />
+      </button>
+    </div>
+  )
+}
+
+/** The hidden comma stops assistive tech from reading the label and count as one word. */
+function NavCount({ value }: { value: number }) {
+  return (
+    <span className="nav-count">
+      <span className="sr-only">, </span>
+      {value}
+    </span>
   )
 }
 
@@ -434,8 +526,6 @@ function Studio({
     p = w.product
   const index = useMemo(() => organize(w), [w])
   const [panel, setPanel] = useState<'menu' | 'switch' | 'portfolio' | 'create' | 'approve' | 'logout'>()
-  const [createWebsite, setCreateWebsite] = useState('')
-  const [createCountry, setCreateCountry] = useState<string>()
   const [editor, setEditor] = useState<Editor>()
   const [finding, setFinding] = useState<Finding>()
   const [logging, setLogging] = useState(false)
@@ -467,7 +557,7 @@ function Studio({
     setEditor(next)
   }
   const add = () => {
-    if (w.setupRequired) navigate('watchlist', {}, 'project')
+    if (w.setupRequired) navigate('evidence', {}, 'project')
     else openEditor({ mode: 'new' })
   }
   const openFinding = (f: Finding) => {
@@ -480,8 +570,10 @@ function Studio({
   const close = () => {
     setPanel(undefined)
     setDialogError('')
-    setCreateWebsite('')
-    setCreateCountry(undefined)
+  }
+  const openCreate = () => {
+    setDialogError('')
+    setPanel('create')
   }
   // Move focus in the navigation commit. A later animation frame can steal
   // it from a control the user has already reached on the new screen.
@@ -492,14 +584,6 @@ function Studio({
     document.getElementById('main-content')?.focus({ preventScroll: true })
   })
   const navigate = (next: Tab, filters: Filter = {}, target?: string) => {
-    if (
-      w.setupRequired &&
-      !['brief', 'report', 'watchlist', 'settings', 'pricing'].includes(next) &&
-      !(next === 'sources' && w.discovery)
-    ) {
-      next = 'watchlist'
-      target = 'project'
-    }
     close()
     setError('')
     setEditor(undefined)
@@ -563,27 +647,21 @@ function Studio({
       setError((e as Error).message)
     }
   }
-  const create = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const website = String(form.get('website') ?? '').trim()
-    confirm(website ? 'discoverCreate' : 'create', {
-      ...(website ? { url: website } : {}),
-      name: form.get('name'),
-      country: String(form.get('country')).trim().toUpperCase(),
-      question: form.get('question'),
-    })
-  }
   const subtitle = {
-    brief: 'Your competitors, product insights and website updates.',
+    brief: 'Competitors, product insights and website changes.',
     report: p.question || 'Turn customer feedback into your next product decision.',
-    evidence: 'Inspect original feedback and the observations behind each finding.',
-    decisions: 'Track what you chose, what shipped and what happened next.',
-    watchlist: 'Your comparison scope and customer research focus.',
-    sources: 'See what is monitored and connect customer feedback.',
-    settings: 'Manage access to this research workspace.',
+    evidence: w.setupRequired
+      ? 'Choose a market and research question before importing feedback.'
+      : 'Customer feedback and the observations behind each finding.',
+    decisions: 'What you chose, what shipped and what happened next.',
+    watchlist: 'Who you compete with, what they offer and what changed.',
+    sources: 'Website monitoring and customer feedback feeds.',
+    settings: 'Workspace details, access and advanced tools.',
     pricing: 'Monthly plans for founders, product teams and app studios.',
   }[tab]
+  // The website-research dashboard already names the product, so its header stays minimal.
+  const compactHeader = tab === 'brief' && !!w.discovery
+  const group = groups.find((g) => g.tabs.includes(tab))?.label
   function navItem(key: Tab) {
     const item = nav[key],
       Icon = item.icon
@@ -596,12 +674,16 @@ function Studio({
       >
         <Icon size={17} />
         {item.key}
-        {key === 'evidence' && <span className="nav-count">{w.evidence.length}</span>}
-        {key === 'decisions' && !!w.decisions.length && (
-          <span className="nav-count">{w.decisions.length}</span>
+        {key === 'evidence' && !w.setupRequired && <NavCount value={w.evidence.length} />}
+        {key === 'watchlist' && !!(w.discovery?.competitors.length ?? w.product.competitors.length) && (
+          <NavCount value={w.discovery?.competitors.length ?? w.product.competitors.length} />
         )}
+        {key === 'decisions' && !!w.decisions.length && <NavCount value={w.decisions.length} />}
         {key === 'sources' && !!stale.length && (
-          <AlertTriangle aria-label="Coverage issue" size={14} className="warn-icon" />
+          <>
+            <span className="sr-only">, </span>
+            <AlertTriangle aria-label="Coverage issue" size={14} className="warn-icon" />
+          </>
         )}
       </button>
     )
@@ -623,12 +705,12 @@ function Studio({
           <ChevronsUpDown size={15} />
         </button>
         <nav className="nav-list" aria-label="Studio">
-          <div className="eyebrow">Intelligence</div>
-          {navItem('brief')}
-          <div className="eyebrow">Customer research</div>
-          {(['report', 'evidence', 'decisions', 'watchlist'] as Tab[]).map(navItem)}
-          <div className="eyebrow">Workspace</div>
-          {(['sources', 'settings', 'pricing'] as Tab[]).map(navItem)}
+          {groups.map(({ label, tabs }) => (
+            <Fragment key={label}>
+              <div className="eyebrow">{label}</div>
+              {tabs.map(navItem)}
+            </Fragment>
+          ))}
           {owner && (
             <button
               className="nav-item"
@@ -648,7 +730,7 @@ function Studio({
               </span>
               <p>Fictional feedback for testing the studio.</p>
               {owner && (
-                <button className="text-action" onClick={() => setPanel('create')}>
+                <button className="text-action" onClick={openCreate}>
                   <Plus size={14} /> New workspace
                 </button>
               )}
@@ -689,38 +771,35 @@ function Studio({
         <Brand inverse />
         {sidebar()}
       </aside>
-      <div className="mobile-nav">
+      <header className="mobile-nav">
         <button
-          className="btn icon"
+          className="btn icon quiet"
           aria-label="Open navigation"
           aria-expanded={panel === 'menu'}
           aria-haspopup="dialog"
           onClick={() => setPanel('menu')}
         >
-          <Menu size={18} />
+          <Menu size={20} />
         </button>
         <Brand />
-        <button
-          className="mobile-switch"
-          aria-label={'Switch workspace, ' + p.name + (w.demo ? ' · Sample' : '')}
-          aria-haspopup="dialog"
-          onClick={() => setPanel('switch')}
-        >
-          <span>
-            {p.name}
-            {w.demo ? ' · Sample' : ''}
-          </span>{' '}
+        <button className="mobile-switch" aria-haspopup="dialog" onClick={() => setPanel('switch')}>
+          <span className="sr-only">Switch workspace, </span>
+          <Badge name={p.name} company />
+          <span>{p.name}</span>
+          {w.demo && <Chip label="Sample" />}
           <ChevronsUpDown size={14} />
         </button>
-      </div>
+      </header>
       <main id="main-content" tabIndex={-1} className="main">
         <div className="content">
-          <header className="content-header">
+          <header className={compactHeader ? 'content-header compact' : 'content-header'}>
             <div className="heading">
-              {tab !== 'brief' && (
+              {!compactHeader && (
                 <div className="page-context">
-                  {p.name}
-                  {w.demo && ' · Sample workspace'}
+                  <b>{p.name}</b>
+                  {w.demo && <span>· Sample workspace</span>}
+                  <ChevronRight size={13} />
+                  <span>{group}</span>
                 </div>
               )}
               <div className="row">
@@ -732,7 +811,7 @@ function Studio({
                   />
                 )}
               </div>
-              <p>{subtitle}</p>
+              {!compactHeader && <p>{subtitle}</p>}
             </div>
             {tab === 'report' && !!w.evidence.length && (
               <div className="row toolbar">
@@ -765,7 +844,7 @@ function Studio({
                   ))}
               </div>
             )}
-            {tab === 'evidence' && analyst && w.evidence.length > 0 && (
+            {tab === 'evidence' && !w.setupRequired && analyst && w.evidence.length > 0 && (
               <button className="btn primary" onClick={add}>
                 <Plus size={16} />
                 Add evidence
@@ -821,15 +900,12 @@ function Studio({
               act={act}
               busy={busy}
               openReport={() => navigate('report')}
-              openEvidence={() =>
-                navigate(
-                  w.setupRequired ? 'watchlist' : 'evidence',
-                  {},
-                  w.setupRequired ? 'project' : undefined,
-                )
-              }
+              openEvidence={() => navigate('evidence', {}, w.setupRequired ? 'project' : undefined)}
               openSources={() => navigate('sources')}
-              openWatch={() => navigate('watchlist', {}, w.setupRequired ? 'project' : undefined)}
+              openCompetitors={() => navigate('watchlist')}
+              openWatch={() =>
+                w.setupRequired ? navigate('evidence', {}, 'project') : navigate('watchlist')
+              }
               add={add}
             />
           )}
@@ -844,10 +920,17 @@ function Studio({
               review={() => navigate('evidence', { tone: 'review' })}
               add={add}
               openFinding={openFinding}
-              openWatch={(edit) => navigate('watchlist', {}, edit && analyst ? 'project' : undefined)}
+              openWatch={(edit) =>
+                w.setupRequired
+                  ? navigate('evidence', {}, 'project')
+                  : navigate('watchlist', {}, edit && analyst ? 'project' : undefined)
+              }
             />
           )}
-          {tab === 'evidence' && (
+          {tab === 'evidence' && w.setupRequired && (
+            <ResearchSetup data={data} act={act} busy={busy} focus={controlTarget === 'project'} />
+          )}
+          {tab === 'evidence' && !w.setupRequired && (
             <Inbox
               data={data}
               index={index}
@@ -867,8 +950,19 @@ function Studio({
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('report')} />
           )}
           {tab === 'pricing' && <Pricing interactive />}
-          {tab === 'watchlist' && w.setupRequired && !w.discovery && !w.demo && (
-            <Discovery data={data} act={act} busy={busy} heading="Start with your website" />
+          {tab === 'watchlist' && (
+            <Competitors
+              data={data}
+              act={act}
+              busy={busy}
+              openOverview={() => navigate('brief')}
+              openEvidence={(product) =>
+                w.setupRequired
+                  ? navigate('evidence', {}, 'project')
+                  : navigate('evidence', product ? { product } : {})
+              }
+              openSources={() => navigate('sources')}
+            />
           )}
           {(tab === 'watchlist' || tab === 'sources' || tab === 'settings') && (
             <Control
@@ -880,7 +974,7 @@ function Studio({
               target={controlTarget}
               importNotes={() => {
                 if (w.setupRequired) {
-                  navigate('watchlist', {}, 'project')
+                  navigate('evidence', {}, 'project')
                   return
                 }
                 navigate('evidence')
@@ -891,7 +985,7 @@ function Studio({
         </div>
       </main>
       {panel === 'menu' && (
-        <Modal title="Navigation" close={close}>
+        <Modal title="Navigation" close={close} sheet>
           <div className="mobile-menu">{sidebar()}</div>
         </Modal>
       )}
@@ -902,17 +996,19 @@ function Studio({
           busy={busy}
           error={dialogError}
           select={(id) => confirm('select', { id })}
+          create={openCreate}
         />
       )}
       {panel === 'switch' && (
         <Modal title="Switch workspace" close={close} busy={busy}>
           <div className="stack">
-            <div>
+            <div className="switch-list">
               {data.workspaces.map((ws) => (
                 <button
                   disabled={busy}
                   key={ws.id}
                   className="switch-row"
+                  aria-current={ws.id === w.id || undefined}
                   onClick={() => (ws.id === w.id ? close() : confirm('select', { id: ws.id }))}
                 >
                   <Badge name={ws.name} />
@@ -924,89 +1020,24 @@ function Studio({
             </div>
             <ErrorText message={dialogError} />
             {owner && (
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setDialogError('')
-                  setPanel('create')
-                }}
-              >
-                <Plus size={16} />
-                New workspace
-              </button>
+              <div className="switch-actions">
+                <button className="btn primary" onClick={openCreate}>
+                  <Plus size={16} />
+                  New workspace
+                </button>
+              </div>
             )}
           </div>
         </Modal>
       )}
       {panel === 'create' && (
-        <Modal title="New workspace" close={close} busy={busy}>
-          <form onSubmit={create}>
-            <fieldset
-              disabled={busy}
-              hidden={pending === 'discoverCreate'}
-              style={pending === 'discoverCreate' ? { display: 'none' } : undefined}
-              className="stack"
-              onChange={(event) => {
-                const input = event.target
-                if (input instanceof HTMLInputElement && input.name === 'country')
-                  setCreateCountry(input.value)
-              }}
-            >
-              <p className="muted">Enter your website. Get a competitor landscape you can keep watching.</p>
-              <label className="field">
-                Website
-                <input
-                  name="website"
-                  inputMode="url"
-                  autoComplete="url"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={2048}
-                  placeholder="your-product.com"
-                  data-first
-                  value={createWebsite}
-                  onChange={(event) => setCreateWebsite(event.target.value)}
-                />
-              </label>
-              <label className="field">
-                Product name
-                <input
-                  required={!createWebsite.trim()}
-                  name="name"
-                  maxLength={70}
-                  placeholder={createWebsite.trim() ? 'Optional — discovered from your website' : undefined}
-                />
-              </label>
-              <CountryField
-                key={createWebsite.trim() ? 'website' : 'manual'}
-                required={!createWebsite.trim()}
-                defaultValue={createCountry ?? (createWebsite.trim() ? '' : 'US')}
-              />
-              <label className="field">
-                Decision question
-                <textarea
-                  required={!createWebsite.trim()}
-                  name="question"
-                  maxLength={300}
-                  rows={3}
-                  placeholder={
-                    createWebsite.trim()
-                      ? 'Optional — what do you want to learn?'
-                      : 'Which problem should we solve next?'
-                  }
-                />
-              </label>
-              <ErrorText message={dialogError} />
-              <div className="form-actions">
-                <button type="button" className="btn" onClick={close}>
-                  Cancel
-                </button>
-                <button className="btn primary">Create workspace</button>
-              </div>
-            </fieldset>
-            {pending === 'discoverCreate' && <ResearchProgress url={createWebsite} />}
-          </form>
-        </Modal>
+        <CreateWorkspace
+          busy={busy}
+          pending={pending}
+          error={dialogError}
+          close={close}
+          submit={(action, payload) => void confirm(action, payload)}
+        />
       )}
       {panel === 'approve' && (
         <Modal title="Approve this brief?" overline={p.name} close={close} busy={busy}>

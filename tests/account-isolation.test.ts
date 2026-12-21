@@ -147,7 +147,10 @@ for (const storage of ['pglite', 'blob'] as const) {
       async () => {
         const before = await get(first.id)
         for (const action of ['note', 'csv', 'source', 'sync', 'analyze', 'approve', 'export']) {
-          await assert.rejects(act(accountA, first, action), /Set up the product/)
+          await assert.rejects(
+            act(accountA, first, action),
+            /^Error: Set up customer research first: add the market and research question in Customer evidence\.$/,
+          )
         }
         assert.deepEqual(await get(first.id), before)
         await assert.rejects(act(accountA, first, 'product', { product: { ...product(), country: '' } }))

@@ -17,6 +17,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     viewport: { width: 1420, height: 946 },
+    // Timestamps render in the viewer's zone; pin it so local runs and CI print the same times.
+    timezoneId: 'UTC',
   },
   webServer: {
     command: 'node node_modules/next/dist/bin/next start -H 127.0.0.1 -p ' + port,
