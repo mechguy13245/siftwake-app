@@ -1,6 +1,6 @@
 -- Siftwake billing for the shared payments core (lib/payments). Apply as the
 -- project owner of the shared Supabase database, in one transaction. It adds
--- the five billing tables in a new siftwake schema for the siftwake_billing
+-- the six billing tables in a new siftwake schema for the siftwake_billing
 -- role. Workspace storage is unchanged. siftwake_billing starts without a
 -- login: enable it with a private password and use that connection only as
 -- BILLING_DATABASE_URL. No credentials belong in this file.
@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS siftwake.billing_checkouts (
   updated_at timestamptz NOT NULL,
   UNIQUE (gateway, session_id)
 );
+ALTER TABLE siftwake.billing_checkouts ADD COLUMN IF NOT EXISTS launch jsonb;
+ALTER TABLE siftwake.billing_checkouts ADD COLUMN IF NOT EXISTS payment_id text;
 CREATE INDEX IF NOT EXISTS billing_checkouts_user
   ON siftwake.billing_checkouts (user_id, created_at DESC);
 
@@ -81,6 +83,14 @@ CREATE TABLE IF NOT EXISTS siftwake.billing_periods (
 CREATE INDEX IF NOT EXISTS billing_periods_user
   ON siftwake.billing_periods (user_id, livemode, ends_at DESC);
 
+CREATE TABLE IF NOT EXISTS siftwake.billing_reversals (
+  gateway text NOT NULL,
+  payment_id text NOT NULL,
+  reason text NOT NULL,
+  reversed_at timestamptz NOT NULL,
+  PRIMARY KEY (gateway, payment_id)
+);
+
 CREATE TABLE IF NOT EXISTS siftwake.billing_events (
   gateway text NOT NULL,
   event_id text NOT NULL,
@@ -124,14 +134,20 @@ GRANT SELECT, INSERT, UPDATE ON TABLE siftwake.billing_events TO siftwake_billin
 DROP POLICY IF EXISTS billing_events_billing_role ON siftwake.billing_events;
 CREATE POLICY billing_events_billing_role ON siftwake.billing_events
   FOR ALL TO siftwake_billing USING (true) WITH CHECK (true);
+ALTER TABLE siftwake.billing_reversals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE siftwake.billing_reversals FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE siftwake.billing_reversals TO siftwake_billing;
+DROP POLICY IF EXISTS billing_reversals_billing_role ON siftwake.billing_reversals;
+CREATE POLICY billing_reversals_billing_role ON siftwake.billing_reversals
+  FOR ALL TO siftwake_billing USING (true) WITH CHECK (true);
 
 -- Supabase's API roles must never reach billing rows.
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events FROM anon;
+    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events, siftwake.billing_reversals FROM anon;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events FROM authenticated;
+    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events, siftwake.billing_reversals FROM authenticated;
   END IF;
 END $$;
 COMMIT;

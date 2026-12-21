@@ -16,6 +16,7 @@ export function CheckoutReturn({
   const heading =
     state === 'paid'
       ? BILLING_COPY.paid(plan)
+      : state === 'inactive' ? BILLING_COPY.inactive
       : state === 'processing'
         ? BILLING_COPY.processing
         : state === 'failed'
@@ -33,7 +34,7 @@ export function CheckoutReturn({
     <section className={styles.intro} aria-live="polite">
       <h1>{heading}</h1>
       {state === 'paid' && outcome?.period && (
-        <p>Your plan renews on {formatPlanDate(outcome.period.endsAt)}.</p>
+        <p>Your paid period ends on {formatPlanDate(outcome.period.endsAt)}.</p>
       )}
       {state === 'processing' && <p>{slow ? BILLING_COPY.slow : BILLING_COPY.processingDetail}</p>}
       {state === 'open' && !slow && <p>{BILLING_COPY.checking}</p>}
