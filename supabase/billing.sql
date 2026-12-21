@@ -89,8 +89,10 @@ CREATE TABLE IF NOT EXISTS siftwake.billing_events (
   processed_at timestamptz,
   outcome text,
   attempts integer NOT NULL DEFAULT 1,
+  claim_until timestamptz,
   PRIMARY KEY (gateway, event_id)
 );
+ALTER TABLE siftwake.billing_events ADD COLUMN IF NOT EXISTS claim_until timestamptz;
 
 ALTER TABLE siftwake.billing_checkouts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE siftwake.billing_checkouts FROM PUBLIC;
