@@ -48,7 +48,7 @@ export function Pricing({
                   <span>USD / month</span>
                 </p>
                 <p className={styles.audience}>{plan.audience}</p>
-                <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`}>Checkout {plan.name}</a>
+                <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`} aria-label={`Get started with ${plan.name}`}>Get started</a>
               </article>
             ))}
           </div>

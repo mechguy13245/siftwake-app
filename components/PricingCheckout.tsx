@@ -82,7 +82,7 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
               <span>USD / month</span>
             </p>
             <p className={styles.audience}>{plan.audience}</p>
-            <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`}>Checkout {plan.name}</a>
+            <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`} aria-label={`Get started with ${plan.name}`}>Get started</a>
             {current?.planId === plan.key && <p className={styles.status}>Your current plan</p>}
           </article>
         ))}
