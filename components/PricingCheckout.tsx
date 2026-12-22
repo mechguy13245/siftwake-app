@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { CreditPackCards } from "../lib/payments/credit-pack-cards";
 import { Info } from 'lucide-react'
 import { formatUsd } from '../lib/payments/catalog'
 import {
@@ -86,6 +87,7 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
           </article>
         ))}
       </div>
+      {status?.signedIn && current && <CreditPackCards />}
     </>
   )
 }

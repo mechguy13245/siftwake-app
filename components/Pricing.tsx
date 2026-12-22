@@ -1,4 +1,3 @@
-import { CreditPackCards } from '../lib/payments/credit-pack-cards'
 
 import { Check, Info } from 'lucide-react'
 import { formatUsd } from '../lib/payments/catalog'
@@ -55,7 +54,6 @@ export function Pricing({
           </div>
         </>
       )}
-      <CreditPackCards />
       <section className={styles.features} aria-labelledby="pricing-workflow">
         <div>
           <h2 id="pricing-workflow">Explore the research workflow today</h2>
