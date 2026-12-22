@@ -27,6 +27,8 @@ export function loopback(req: Request) {
     (!req.headers.get('x-forwarded-host') || req.headers.get('x-forwarded-host') === host)
   )
 }
+export const SIFTWAKE_APP_ORIGIN = 'https://app.siftwake.org'
+
 export function checkRequest(req: Request) {
   if (!isLocal()) {
     const origin = process.env.HELION_ORIGIN || ''
@@ -48,7 +50,7 @@ export function checkRequest(req: Request) {
       valid = loopback(req)
         ? origin === 'http://' + req.headers.get('host')
         : origin === process.env.HELION_ORIGIN ||
-          (origin === process.env.STUDIO_WEB_ORIGIN &&
+          ((origin === SIFTWAKE_APP_ORIGIN || origin === process.env.STUDIO_WEB_ORIGIN) &&
             origin.startsWith('https://') &&
             new URL(req.url).origin === origin)
     } catch {}

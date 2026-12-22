@@ -15,7 +15,7 @@ export default async function BillingReturn({
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <a href="https://siftwake.vercel.app/" aria-label="Siftwake home">
+        <a href="https://www.siftwake.org/" aria-label="Siftwake home">
           <img src="/brand/lockup.svg" width="142" height="28" alt="Siftwake" />
         </a>
         <Link className="btn" href="/">

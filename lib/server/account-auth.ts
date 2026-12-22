@@ -2,7 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { type Identity, loopback } from './auth'
+import { type Identity, loopback, SIFTWAKE_APP_ORIGIN } from './auth'
 import { expect, isLocal, Problem } from './db'
 
 const cookieName = 'siftwake-account'
@@ -35,6 +35,8 @@ export function accountConfig() {
 
 export function accountOrigin(req: NextRequest) {
   if (loopback(req)) return 'http://' + req.headers.get('host')
+  // Use the same branded host that issued the PKCE cookie.
+  if (new URL(req.url).origin === SIFTWAKE_APP_ORIGIN) return SIFTWAKE_APP_ORIGIN
   const configured = process.env.SIFTWAKE_AUTH_ORIGIN || process.env.HELION_ORIGIN || ''
   let valid = false
   try {

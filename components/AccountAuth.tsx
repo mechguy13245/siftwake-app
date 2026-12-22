@@ -41,7 +41,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
   return (
     <main className="sign-in">
       <aside className="sign-art" aria-label="Siftwake">
-        <a className="home" href="https://siftwake.vercel.app/" aria-label="Siftwake home">
+        <a className="home" href="https://www.siftwake.org/" aria-label="Siftwake home">
           <Brand />
         </a>
         <div>
@@ -54,13 +54,13 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
         </div>
       </aside>
       <section className="auth">
-        <a className="mobile-home" href="https://siftwake.vercel.app/" aria-label="Siftwake home">
+        <a className="mobile-home" href="https://www.siftwake.org/" aria-label="Siftwake home">
           <Brand />
         </a>
         <h1>{title}</h1>
         {children}
         <div className={styles.resources}>
-          <a className="sample-link" href="https://siftwake.vercel.app/#brief">
+          <a className="sample-link" href="https://www.siftwake.org/#brief">
             Explore the sample brief <ArrowUpRight size={15} />
           </a>
           <a className="sample-link" href="/pricing">

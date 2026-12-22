@@ -4,17 +4,17 @@ import {
   BillingError,
   billingRoutes,
   billingStorage,
-  createBilling,
+  gatewaysFromEnv,
   definePlans,
   MemoryBillingStore,
   PostgresBillingStore,
   postgresJsClient,
   type BillingLog,
-  type BillingService,
+  BillingService,
   type BillingUser,
 } from '../payments'
 import { accountClient, accountOrigin, hasAccountCookie } from './account-auth'
-import { authenticate, loopback } from './auth'
+import { authenticate, loopback, SIFTWAKE_APP_ORIGIN } from './auth'
 
 // Siftwake's wiring of the shared payments core (lib/payments). Billing rows
 // live in the siftwake schema of the shared Supabase database under the
@@ -60,7 +60,15 @@ async function build(): Promise<BillingService> {
     })
     store = new PostgresBillingStore(postgresJsClient(sql), 'siftwake')
   }
-  return createBilling({ app: 'siftwake', plans: SIFTWAKE_PLANS, store, log })
+  return new BillingService({
+    app: 'siftwake',
+    checkoutHost: new URL(SIFTWAKE_APP_ORIGIN).hostname,
+    plans: SIFTWAKE_PLANS,
+    gateways: gatewaysFromEnv(process.env, log),
+    store,
+    routing: process.env.PAYMENT_GATEWAYS,
+    log,
+  })
 }
 
 /** The configured billing service, created once per server instance. */

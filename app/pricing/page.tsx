@@ -14,7 +14,7 @@ export default function PricingPage() {
         Skip to content
       </a>
       <header className={styles.header}>
-        <a href="https://siftwake.vercel.app/" aria-label="Siftwake home">
+        <a href="https://www.siftwake.org/" aria-label="Siftwake home">
           {/* A small static SVG shared with the landing page. */}
           <img src="/brand/lockup.svg" width="142" height="28" alt="Siftwake" />
         </a>

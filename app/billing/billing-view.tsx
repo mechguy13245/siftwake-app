@@ -6,7 +6,7 @@ export async function BillingView({ searchParams }: { searchParams: Promise<{ pl
     <PlanReview
       app="Siftwake"
       selected={typeof selected === "string" ? selected : ""}
-      site="https://siftwake.vercel.app"
+      site="https://www.siftwake.org"
       summary="Compare customer feedback, track competitors and build briefs from your research. Existing source permissions and workspace limits apply."
     />
   )

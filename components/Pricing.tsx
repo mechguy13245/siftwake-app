@@ -60,7 +60,7 @@ export function Pricing({
           <p>
             Existing source permissions and workspace limits apply to all plans.
           </p>
-          <a className="btn" href="https://siftwake.vercel.app/#brief">
+          <a className="btn" href="https://www.siftwake.org/#brief">
             Explore the sample brief
           </a>
         </div>

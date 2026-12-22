@@ -409,6 +409,11 @@ test('explicit owner sign-in and key rotation disable automatic access and previ
     process.env.STUDIO_WEB_ORIGIN = 'https://app.example'
     const alternate = (target: string, origin: string) => new Request(target, { headers: { origin } })
     checkRequest(alternate('https://app.example/api/studio', 'https://app.example'))
+    checkRequest(alternate('https://app.siftwake.org/api/auth', 'https://app.siftwake.org'))
+    assert.throws(
+      () => checkRequest(alternate('https://app.siftwake.org.example/api/auth', 'https://app.siftwake.org')),
+      errorStatus(403),
+    )
     assert.throws(
       () => checkRequest(alternate('https://studio.example', 'https://app.example')),
       errorStatus(403),
