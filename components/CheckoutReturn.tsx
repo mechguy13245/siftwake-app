@@ -14,7 +14,7 @@ export function CheckoutReturn({
 }) {
   const { state, outcome, slow, retry } = useCheckoutReturn(checkoutId, gatewayStatus)
   const plan = outcome?.planName ?? 'new'
-  if (state === 'paid' && outcome?.period) {
+  if (state === 'paid' && (outcome?.period || outcome?.credits)) {
     return (
       <section aria-live="polite" className={success.receipt}>
         <svg className={success.art} viewBox="0 0 540 190" aria-hidden="true">
@@ -68,12 +68,12 @@ export function CheckoutReturn({
           <span className={success.label}>
             {outcome.live ? 'Payment confirmed' : 'Test payment confirmed'}
           </span>
-          <h1>{BILLING_COPY.paid(plan)}</h1>
+          <h1>{outcome.credits ? `+${outcome.credits.toLocaleString("en-US")} credits added` : BILLING_COPY.paid(plan)}</h1>
           <p>Open your watchlist, compare customer feedback and build your next research brief.</p>
-          <div className={success.period}>
+          {outcome.period && (<div className={success.period}>
             <span>Paid through</span>
             <strong>{formatPlanDate(outcome.period.endsAt)}</strong>
-          </div>
+          </div>)}
           <Link className={success.action} href="/">
             Open your studio <span aria-hidden="true">→</span>
           </Link>

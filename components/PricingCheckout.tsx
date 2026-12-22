@@ -7,7 +7,6 @@ import {
   BILLING_COPY,
   formatPlanDate,
   openBillingPortal,
-  startCheckout,
   useBillingStatus,
 } from '../lib/payments/client'
 import styles from './Pricing.module.css'
@@ -19,16 +18,12 @@ type Offer = {
   audience: string
 }
 
-const HOLDS_PLAN = ['active', 'on_hold', 'past_due', 'paused']
-
 /** Live plan state and hosted checkout for the signed-in studio. */
 export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
   const { status, failed } = useBillingStatus()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const available = !!status?.checkoutAvailable
   const current = status?.current ?? null
-  const holdsPlan = !!current || HOLDS_PLAN.includes(status?.subscription?.status ?? '')
 
   async function go(action: () => Promise<{ message: string } | null>) {
     if (busy) return
@@ -49,9 +44,7 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
           <strong>
             {current
               ? `Your ${current.planName} plan is active`
-              : available
-                ? 'Monthly subscriptions'
-                : 'Planned subscriptions'}
+              : 'Monthly subscriptions'}
           </strong>
           <p>
             {problem ||
@@ -61,13 +54,9 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
                   }`
                 : status?.subscription?.status === 'on_hold'
                   ? 'Your last renewal payment failed. Update your card in Manage billing.'
-                  : available
-                    ? BILLING_COPY.usdOnly + (status?.live ? '' : ' ' + BILLING_COPY.testMode)
-                    : failed
-                      ? BILLING_COPY.error
-                      : BILLING_COPY.unavailable)}
+                  : failed ? BILLING_COPY.error : BILLING_COPY.usdOnly)}
           </p>
-          {available && status?.canManage && (
+          {status?.canManage && (
             <button
               className={'btn ' + styles.action}
               disabled={busy}
@@ -78,6 +67,8 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
           )}
         </div>
       </div>
+      {status?.signedIn && <p>Credit balance <strong>{(status.creditBalance ?? 0).toLocaleString("en-US")}</strong></p>}
+
       <div className={styles.grid}>
         {plans.map((plan) => (
           <article key={plan.key} className={styles.card} aria-label={plan.name + ' plan'}>
@@ -90,23 +81,8 @@ export function PricingCheckout({ plans }: { plans: readonly Offer[] }) {
               <span>USD / month</span>
             </p>
             <p className={styles.audience}>{plan.audience}</p>
-            {current?.planId === plan.key ? (
-              <p className={styles.status}>Your current plan</p>
-            ) : available && status?.signedIn && !holdsPlan ? (
-              <button
-                className={'btn primary ' + styles.action}
-                disabled={busy}
-                onClick={() => void go(() => startCheckout(plan.key))}
-              >
-                Subscribe to {plan.name}
-              </button>
-            ) : available && status && !status.signedIn ? (
-              <a className={'btn ' + styles.action} href="/login">
-                Sign in to subscribe
-              </a>
-            ) : available ? null : (
-              <p className={styles.status}>Coming soon · Checkout unavailable</p>
-            )}
+            <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`}>Checkout {plan.name}</a>
+            {current?.planId === plan.key && <p className={styles.status}>Your current plan</p>}
           </article>
         ))}
       </div>

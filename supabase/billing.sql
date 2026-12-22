@@ -83,6 +83,20 @@ CREATE TABLE IF NOT EXISTS siftwake.billing_periods (
 CREATE INDEX IF NOT EXISTS billing_periods_user
   ON siftwake.billing_periods (user_id, livemode, ends_at DESC);
 
+CREATE TABLE IF NOT EXISTS siftwake.billing_credit_grants (
+  gateway text NOT NULL,
+  payment_id text NOT NULL,
+  checkout_id uuid NOT NULL UNIQUE REFERENCES siftwake.billing_checkouts(id),
+  user_id text NOT NULL,
+  livemode boolean NOT NULL,
+  credits integer NOT NULL CHECK (credits > 0),
+  paid_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  PRIMARY KEY (gateway, payment_id)
+);
+CREATE INDEX IF NOT EXISTS billing_credit_grants_user
+  ON siftwake.billing_credit_grants (user_id, livemode) WHERE revoked_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS siftwake.billing_reversals (
   gateway text NOT NULL,
   payment_id text NOT NULL,
@@ -140,14 +154,20 @@ GRANT SELECT, INSERT, UPDATE ON TABLE siftwake.billing_reversals TO siftwake_bil
 DROP POLICY IF EXISTS billing_reversals_billing_role ON siftwake.billing_reversals;
 CREATE POLICY billing_reversals_billing_role ON siftwake.billing_reversals
   FOR ALL TO siftwake_billing USING (true) WITH CHECK (true);
+ALTER TABLE siftwake.billing_credit_grants ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE siftwake.billing_credit_grants FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE siftwake.billing_credit_grants TO siftwake_billing;
+DROP POLICY IF EXISTS billing_credit_grants_billing_role ON siftwake.billing_credit_grants;
+CREATE POLICY billing_credit_grants_billing_role ON siftwake.billing_credit_grants
+  FOR ALL TO siftwake_billing USING (true) WITH CHECK (true);
 
 -- Supabase's API roles must never reach billing rows.
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events, siftwake.billing_reversals FROM anon;
+    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events, siftwake.billing_reversals, siftwake.billing_credit_grants FROM anon;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events, siftwake.billing_reversals FROM authenticated;
+    REVOKE ALL ON TABLE siftwake.billing_checkouts, siftwake.billing_customers, siftwake.billing_subscriptions, siftwake.billing_periods, siftwake.billing_events, siftwake.billing_reversals, siftwake.billing_credit_grants FROM authenticated;
   END IF;
 END $$;
 COMMIT;

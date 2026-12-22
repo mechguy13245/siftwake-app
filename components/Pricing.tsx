@@ -1,3 +1,5 @@
+import { CreditPackCards } from '../lib/payments/credit-pack-cards'
+
 import { Check, Info } from 'lucide-react'
 import { formatUsd } from '../lib/payments/catalog'
 import { plans } from '../lib/plans'
@@ -17,10 +19,8 @@ const tools = [
  */
 export function Pricing({
   interactive = false,
-  available = false,
 }: {
   interactive?: boolean
-  available?: boolean
 }) {
   return (
     <div className={styles.pricing}>
@@ -33,9 +33,7 @@ export function Pricing({
             <div>
               <strong>Monthly subscriptions</strong>
               <p>
-                {available
-                  ? 'Prices are in USD per month. Sign in to continue to secure hosted checkout.'
-                  : 'Prices are in USD per month. Checkout is not available yet. You can create a studio account with Google. Viewing a plan does not start a subscription or change your access.'}
+                Prices are in USD per month. Checkout is handled by Dodo Payments.
               </p>
             </div>
           </div>
@@ -51,18 +49,13 @@ export function Pricing({
                   <span>USD / month</span>
                 </p>
                 <p className={styles.audience}>{plan.audience}</p>
-                {available ? (
-                  <a className={'btn primary ' + styles.action} href={`/billing?plan=${plan.key}`}>
-                    Subscribe to {plan.name}
-                  </a>
-                ) : (
-                  <p className={styles.status}>Coming soon · Checkout unavailable</p>
-                )}
+                <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`}>Checkout {plan.name}</a>
               </article>
             ))}
           </div>
         </>
       )}
+      <CreditPackCards />
       <section className={styles.features} aria-labelledby="pricing-workflow">
         <div>
           <h2 id="pricing-workflow">Explore the research workflow today</h2>
