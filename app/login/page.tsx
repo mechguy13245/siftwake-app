@@ -1,7 +1,10 @@
-import { AccountScreen } from '../../components/AccountAuth'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Sign in · Siftwake' }
-
-export default function LoginPage() {
-  return <AccountScreen mode="login" />
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ message?: string }>
+}) {
+  const { message } = await searchParams
+  redirect(message === 'cancelled' || message === 'confirm' ? '/?message=' + message : '/')
 }

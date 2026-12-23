@@ -91,6 +91,22 @@ test('hosted sign-in shows Google and email, retains invited access, and retries
   await expect(button(page, 'Set up customer research')).toBeVisible()
 })
 
+test('signed-in visitors open the studio from every account entry', async ({ page }) => {
+  await page.route('**/api/studio*', (route) => route.fulfill({ json: newAccount() }))
+  let authRequests = 0
+  await page.route('**/api/auth', (route) => {
+    authRequests++
+    return route.abort()
+  })
+  for (const entry of ['/', '/?entry=signup', '/signup', '/login?message=cancelled']) {
+    await page.goto(entry)
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+    expect(new URL(page.url()).search).toBe('')
+    await expect(page.getByRole('heading', { name: /studio sign in|create your account/i })).toHaveCount(0)
+  }
+  expect(authRequests).toBe(0)
+})
+
 test('Gmail signup validates the password and displays a generic confirmation without storing credentials', async ({
   page,
 }) => {
@@ -99,6 +115,7 @@ test('Gmail signup validates the password and displays a generic confirmation wi
     requests.push(route.request().postDataJSON())
     return route.fulfill({ json: { ok: true, message: 'Server confirmation response' } })
   })
+  await signedOut(page)
   await page.goto('/signup')
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
   await page.getByLabel('Email address').fill(email)
@@ -121,6 +138,7 @@ test('Gmail signup validates the password and displays a generic confirmation wi
 
 test('Google sign-in follows the provider URL and rejects an invalid response', async ({ page }) => {
   let attempt = 0
+  await signedOut(page)
   await auth(
     page,
     async (route) => {
@@ -263,6 +281,7 @@ test('a new account opens setup before evidence and becomes usable after saving 
 })
 
 test('account forms fit small screens and expose accessible labels and controls', async ({ page }) => {
+  await signedOut(page)
   test.setTimeout(90000)
   await auth(page, async (route) => route.fulfill({ json: { ok: true } }))
   for (const path of ['/login', '/signup', '/forgot-password', '/reset-password']) {

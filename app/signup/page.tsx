@@ -1,7 +1,5 @@
-import { AccountScreen } from '../../components/AccountAuth'
-
-export const metadata = { title: 'Create an account · Siftwake' }
+import { redirect } from 'next/navigation'
 
 export default function SignupPage() {
-  return <AccountScreen mode="signup" />
+  redirect('/?entry=signup')
 }

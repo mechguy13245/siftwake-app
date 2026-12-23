@@ -32,7 +32,7 @@ import { Competitors } from '../components/Competitors'
 import { CreateWorkspace } from '../components/CreateWorkspace'
 import { Portfolio } from '../components/Portfolio'
 import { Pricing } from '../components/Pricing'
-import { AccountAuth, AuthShell } from '../components/AccountAuth'
+import { AccountAuth, AccountScreen, AuthShell } from '../components/AccountAuth'
 import {
   EvidenceSaveNotice,
   EvidenceDetails,
@@ -146,6 +146,7 @@ export default function Page() {
   const [loading, setLoading] = useState(true)
   const [problem, setProblem] = useState('')
   const [local, setLocal] = useState(false)
+  const [signup, setSignup] = useState(false)
   const [pending, setPending] = useState('')
   const lock = useRef(false)
   const [notice, setNotice] = useState<Notice>()
@@ -180,6 +181,7 @@ export default function Page() {
         const r = await parse(response)
         if (response.status === 401) {
           setLocal(!!r.local)
+          setSignup(new URLSearchParams(location.search).get('entry') === 'signup')
           return
         }
         if (!response.ok || (!r.data && !('workspace' in r)))
@@ -188,6 +190,12 @@ export default function Page() {
         opened.current = snapshot.workspace.id
         if (!snapshot.workspaces.some((ws) => ws.id === storedWorkspace())) rememberWorkspace()
         else if (active) rememberWorkspace(snapshot.workspace.id)
+        const url = new URL(location.href)
+        if (url.searchParams.has('entry') || url.searchParams.has('message')) {
+          url.searchParams.delete('entry')
+          url.searchParams.delete('message')
+          history.replaceState(history.state, '', url)
+        }
         const initialTab = currentTab()
         writeRoute(initialTab, snapshot.workspace.id, routeFilter(snapshot.workspace), true)
         setTab(initialTab)
@@ -356,7 +364,8 @@ export default function Page() {
       </main>
     )
   if (loading) return <Skeleton />
-  if (!data) return <Login local={local} act={act} busy={!!pending} />
+  if (!data)
+    return signup ? <AccountScreen mode="signup" /> : <Login local={local} act={act} busy={!!pending} />
   return (
     <>
       <Studio
