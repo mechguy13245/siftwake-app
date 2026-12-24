@@ -141,6 +141,7 @@ export function Overview({
         <button
           type="button"
           className="btn"
+          data-analytics-event={w.setupRequired && !briefReady ? 'research setup clicked' : undefined}
           onClick={briefReady ? openReport : w.setupRequired ? openWatch : add}
         >
           {briefReady ? 'Open decision brief' : w.setupRequired ? 'Set up customer research' : 'Add evidence'}

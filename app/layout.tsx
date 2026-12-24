@@ -1,3 +1,4 @@
+import Script from "next/script";
 import { ResumeLandingCheckout } from "@/lib/payments/landing-checkout";
 import '@fontsource-variable/bricolage-grotesque/index.css'
 import '@fontsource-variable/inter/index.css'
@@ -28,6 +29,16 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
+        {process.env.POSTHOG_PROJECT_TOKEN && (
+          <Script
+            id="helion-analytics"
+            src="/helion-analytics.js"
+            strategy="beforeInteractive"
+            data-product="siftwake"
+            data-surface="app"
+            data-project-token={process.env.POSTHOG_PROJECT_TOKEN}
+          />
+        )}
         <ResumeLandingCheckout />
         {children}
       </body>
