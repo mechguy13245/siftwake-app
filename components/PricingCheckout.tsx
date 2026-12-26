@@ -1,9 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { CreditPackCards } from "../lib/payments/credit-pack-cards";
+import { creditSalesPaused } from '@/lib/credit-policy'
 import { Info } from 'lucide-react'
-import { PricingTab } from '@/components/ui/pricing-tab'
 import { SubscriptionCards } from './SubscriptionCards'
 import type { plans as catalogPlans } from '@/lib/plans'
 import {
@@ -63,12 +62,13 @@ export function PricingCheckout({ plans }: { plans: readonly (typeof catalogPlan
           )}
         </div>
       </div>
-      {status?.signedIn && <p>Credit balance <strong>{(status.creditBalance ?? 0).toLocaleString("en-US")}</strong></p>}
-
-      <PricingTab
-        plans={<SubscriptionCards offers={plans} currentPlan={current?.planId} />}
-        credits={status?.signedIn && current ? <CreditPackCards /> : undefined}
-      />
+      {status?.signedIn && (status.creditBalance ?? 0) > 0 && (
+        <div>
+          <p>Credit balance <strong>{status.creditBalance?.toLocaleString('en-US')}</strong></p>
+          <p>{creditSalesPaused} <a href="/pricing#credit-terms">Credit terms</a></p>
+        </div>
+      )}
+      <SubscriptionCards offers={plans} currentPlan={current?.planId} />
     </>
   )
 }

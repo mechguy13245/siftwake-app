@@ -26,6 +26,11 @@ export default {
   outputFileTracingIncludes: { '/api/**': ['./model-assets/**'] },
   outputFileTracingExcludes: { '/*': ['./.data/**', './.env*', './test-results/**'] },
   async headers() {
-    return [{ source: '/:path*', headers }]
+    const followPublicLinks = [{ key: 'X-Robots-Tag', value: 'noindex, follow' }]
+    return [
+      { source: '/:path*', headers },
+      { source: '/', headers: followPublicLinks },
+      { source: '/:page(pricing|sample-brief|terms|privacy|refunds)', headers: followPublicLinks },
+    ]
   },
 }

@@ -33,6 +33,7 @@ import { CreateWorkspace } from '../components/CreateWorkspace'
 import { Portfolio } from '../components/Portfolio'
 import { Pricing } from '../components/Pricing'
 import { AccountAuth, AccountScreen, AuthShell } from '../components/AccountAuth'
+import { PublicResources } from '../components/PublicResources'
 import {
   EvidenceSaveNotice,
   EvidenceDetails,
@@ -363,7 +364,18 @@ export default function Page() {
         </div>
       </main>
     )
-  if (loading) return <Skeleton />
+  if (loading) return (
+    <>
+      <Skeleton />
+      <noscript>
+        <main className="public-review">
+          <h1>Siftwake</h1>
+          <p>Sign-in requires JavaScript. You can still read the sample brief, pricing, and policies.</p>
+          <PublicResources />
+        </main>
+      </noscript>
+    </>
+  )
   if (!data)
     return signup ? <AccountScreen mode="signup" /> : <Login local={local} act={act} busy={!!pending} />
   return (

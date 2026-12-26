@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { PublicResources } from '@/components/PublicResources'
+import { creditSalesPaused } from '@/lib/credit-policy'
 import { Pricing } from '../../components/Pricing'
 import styles from '../../components/Pricing.module.css'
 export const metadata = {
@@ -28,7 +30,12 @@ export default function PricingPage() {
           <p>Monthly plans for founders, product teams and app studios.</p>
         </div>
         <Pricing />
+        <section id="credit-terms" className={styles.publicContent} aria-labelledby="credit-title">
+          <h2 id="credit-title">Credit terms</h2>
+          <p>{creditSalesPaused} Existing balances remain visible in the studio. For a question about a previous credit purchase, use the <Link href="/refunds">billing support instructions</Link>.</p>
+        </section>
       </main>
+      <PublicResources />
     </div>
   )
 }

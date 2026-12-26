@@ -1,6 +1,5 @@
-import { BillingView } from "./billing-view";
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: "Billing · Siftwake", robots: { index: false, follow: false } };
-export default function Billing(props: { searchParams: Promise<{ plan?: string }> }) {
-  return <BillingView {...props} />;
+export default function Billing() {
+  redirect('/pricing')
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, CheckCircle2, LoaderCircle } from 'lucide-react'
+import { PublicResources } from './PublicResources'
 import { Brand, ErrorText } from './ui'
 import styles from './AccountAuth.module.css'
 
@@ -50,7 +51,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
             <br />
             <em>build next.</em>
           </p>
-          <p className="sign-copy">Track what competitors change. Decide what to investigate.</p>
+          <p className="sign-copy">Compare public competitor changes and authorized feedback in a private research workspace.</p>
         </div>
       </aside>
       <section className="auth">
@@ -60,13 +61,15 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
         <h1>{title}</h1>
         {children}
         <div className={styles.resources}>
-          <a className="sample-link" href="https://www.siftwake.org/#brief">
+          <p className="footnote">Siftwake uses AI to group feedback and can use a language model for competitor discovery. In the fictional example, 13 of 37 records relate to revision costs. The brief links those records to a proposed product test.</p>
+          <a className="sample-link" href="/sample-brief">
             Explore the sample brief <ArrowUpRight size={15} />
           </a>
           <a className="sample-link" href="/pricing">
             View pricing <ArrowRight size={15} />
           </a>
         </div>
+        <PublicResources />
         <p className="footnote muted">
           Starting your own studio?{' '}
           <a className="inline-link" href="https://github.com/mechguy13245/siftwake-app#readme">

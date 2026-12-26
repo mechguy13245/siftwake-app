@@ -65,3 +65,38 @@ test('in-app pricing preserves the workspace and is discoverable after sign-out'
   await expect(page).toHaveURL(/\/pricing$/)
   await expect(page.getByRole('article')).toHaveCount(3)
 })
+
+test('public review resources are readable without a studio session', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  const page = await context.newPage()
+  try {
+    await page.goto(new URL('/', test.info().project.use.baseURL).href)
+    await expect(page.getByRole('link', { name: 'Sample brief' })).toBeVisible()
+    await page.getByRole('link', { name: 'Sample brief' }).click()
+    await expect(page.getByRole('heading', { name: 'Sample research brief' })).toBeVisible()
+    await expect(page.getByText('Fictional VidLash interview')).toBeVisible()
+    await expect(page.getByText(/MiniLM embedding model/)).toBeVisible()
+    await page.getByRole('link', { name: 'Pricing and credit terms' }).click()
+    await expect(page.getByText(/New credit purchases are paused/)).toBeVisible()
+    for (const [label, heading] of [
+      ['Terms and acceptable use', 'Terms and acceptable use'],
+      ['Privacy', 'Privacy policy'],
+      ['Refunds and cancellation', 'Refunds and cancellation'],
+    ]) {
+      await page.getByRole('link', { name: label, exact: true }).click()
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    }
+  } finally {
+    await context.close()
+  }
+})
+
+test('old credit links and direct requests cannot start a new credit checkout', async ({ page, request }) => {
+  for (const count of [100, 500, 1000]) {
+    await page.goto(`/billing/start?plan=credit-${count}`)
+    await expect(page).toHaveURL(/\/pricing#credit-terms$/)
+    const response = await request.post('/api/billing/checkout', { data: { planId: `credit-${count}` } })
+    expect(response.status()).toBe(409)
+    expect((await response.json()).code).toBe('credit_sales_paused')
+  }
+})

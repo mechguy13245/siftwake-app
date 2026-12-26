@@ -148,3 +148,39 @@ span.check > svg {
   gap: 12px;
   margin-top: 24px;
 }
+
+.publicResources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.publicResources a,
+.publicContent a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.publicContent {
+  max-width: 720px;
+  margin-top: 32px;
+  line-height: 1.6;
+}
+.publicContent h1 {
+  margin-bottom: 14px;
+}
+.publicContent h2 {
+  margin-top: 20px;
+}
+.publicContent p {
+  margin-block: 8px;
+}
+.publicContent blockquote {
+  margin-block: 14px;
+  padding: 12px 18px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--sw-mist);
+}

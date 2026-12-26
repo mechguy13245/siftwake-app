@@ -3223,3 +3223,12 @@ html:has(dialog[open]) {
   --pricing-wash: var(--sw-mist);
   --pricing-surface: #fff;
 }
+
+.app-skeleton:has(+ noscript .public-review) {
+  display: none;
+}
+.public-review {
+  max-width: 720px;
+  margin: 36px auto;
+  padding-inline: 20px;
+}
