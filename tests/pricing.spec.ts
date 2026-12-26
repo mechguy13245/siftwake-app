@@ -19,8 +19,12 @@ test('public pricing is readable without a studio session or private workspace r
     const card = page.getByRole('article', { name: name + ' plan' })
     await expect(card).toContainText(price)
     await expect(card).toContainText('USD / month')
-    await expect(card).toContainText('Checkout unavailable')
+    await expect(card.getByRole('link', { name: `Get started with ${name}` })).toHaveAttribute(
+      'href', `/billing/start?plan=${name.toLowerCase()}`,
+    )
   }
+  await expect(page.getByRole('article', { name: 'Business plan' })).toContainText('Recommended')
+  await expect(page.getByRole('button', { name: 'Buy credits' })).toHaveCount(0)
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(() => document.fonts.ready)

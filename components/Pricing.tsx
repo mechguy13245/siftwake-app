@@ -1,6 +1,6 @@
 
 import { Check, Info } from 'lucide-react'
-import { formatUsd } from '../lib/payments/catalog'
+import { SubscriptionCards } from './SubscriptionCards'
 import { plans } from '../lib/plans'
 import { PricingCheckout } from './PricingCheckout'
 import styles from './Pricing.module.css'
@@ -36,22 +36,7 @@ export function Pricing({
               </p>
             </div>
           </div>
-          <div className={styles.grid}>
-            {plans.map((plan) => (
-              <article key={plan.key} className={styles.card} aria-label={plan.name + ' plan'}>
-                <div>
-                  <p className={styles.label}>Monthly subscription</p>
-                  <h2>{plan.name}</h2>
-                </div>
-                <p className={styles.price}>
-                  <strong>{formatUsd(plan.priceCents)}</strong>
-                  <span>USD / month</span>
-                </p>
-                <p className={styles.audience}>{plan.audience}</p>
-                <a className={'btn primary ' + styles.action} href={`/billing/start?plan=${plan.key}`} aria-label={`Get started with ${plan.name}`}>Get started</a>
-              </article>
-            ))}
-          </div>
+          <SubscriptionCards offers={plans} />
         </>
       )}
       <section className={styles.features} aria-labelledby="pricing-workflow">

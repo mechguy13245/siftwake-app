@@ -3214,3 +3214,12 @@ html:has(dialog[open]) {
     min-height: 44px;
   }
 }
+
+:root {
+  --pricing-ink: var(--ink);
+  --pricing-muted: var(--muted);
+  --pricing-line: var(--line);
+  --pricing-accent: var(--accent);
+  --pricing-wash: var(--sw-mist);
+  --pricing-surface: #fff;
+}
