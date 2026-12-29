@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { PublicResources } from '@/components/PublicResources'
-import { creditSalesPaused } from '@/lib/credit-policy'
+import { CREDIT_PACKS, formatUsd } from '@/lib/payments/catalog'
+import { creditDisclosure } from '@/lib/credit-policy'
 import { Pricing } from '../../components/Pricing'
 import styles from '../../components/Pricing.module.css'
 export const metadata = {
@@ -32,7 +33,10 @@ export default function PricingPage() {
         <Pricing />
         <section id="credit-terms" className={styles.publicContent} aria-labelledby="credit-title">
           <h2 id="credit-title">Credit terms</h2>
-          <p>{creditSalesPaused} Existing balances remain visible in the studio. For a question about a previous credit purchase, use the <Link href="/refunds">billing support instructions</Link>.</p>
+          <p><strong>{creditDisclosure}</strong></p>
+          <p>Only active paid subscribers can buy packs in the studio. Each purchase is a one-time payment in USD. Tax may apply.</p>
+          {CREDIT_PACKS.map(pack => <p key={pack.id}>{pack.name} for {formatUsd(pack.priceCents)}</p>)}
+          <p>After payment is confirmed, check your balance under Pricing. For help with a purchase, see <Link href="/refunds">refunds and cancellation</Link>.</p>
         </section>
       </main>
       <PublicResources />

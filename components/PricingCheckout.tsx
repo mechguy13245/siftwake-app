@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { creditSalesPaused } from '@/lib/credit-policy'
+import { creditDisclosure } from '@/lib/credit-policy'
 import type { BillingPreview } from './useBillingPreview'
 import { Coins, Info } from 'lucide-react'
+import { CreditPacks } from './CreditPacks'
 import { SubscriptionCards } from './SubscriptionCards'
 import type { plans as catalogPlans } from '@/lib/plans'
 import {
@@ -70,10 +71,13 @@ export function PricingCheckout({ plans, preview }: { plans: readonly (typeof ca
           <Coins size={22} aria-hidden="true" />
           <div>
             <strong>{balance.toLocaleString('en-US')} {balance === 1 ? 'credit' : 'credits'}</strong>
-            <p>{creditSalesPaused}</p>
+            <p id="credit-disclosure">{creditDisclosure}</p>
           </div>
           <a className="btn" href="/pricing#credit-terms">Credit terms</a>
         </section>
+      )}
+      {current && typeof balance === 'number' && (
+        <CreditPacks balance={balance} unavailable={status?.checkoutAvailable === false} />
       )}
       <SubscriptionCards offers={plans} currentPlan={current?.planId} />
     </>

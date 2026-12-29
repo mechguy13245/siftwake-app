@@ -75,7 +75,7 @@ test('public review resources are readable without a studio session', async ({ b
     await expect(page.getByText('Fictional VidLash interview')).toBeVisible()
     await expect(page.getByText(/MiniLM embedding model/)).toBeVisible()
     await page.getByRole('link', { name: 'Pricing and credit terms' }).click()
-    await expect(page.getByText(/New credit purchases are paused/)).toBeVisible()
+    await expect(page.getByText(/Credits can’t be spent yet/)).toBeVisible()
     for (const [label, heading] of [
       ['Terms and acceptable use', 'Terms and acceptable use'],
       ['Privacy', 'Privacy policy'],
@@ -89,13 +89,13 @@ test('public review resources are readable without a studio session', async ({ b
   }
 })
 
-test('old credit links and direct requests cannot start a new credit checkout', async ({ page, request }) => {
+test('saved links do not pay on load and direct purchases require a paid plan', async ({ page, request }) => {
   for (const count of [100, 500, 1000]) {
     await page.goto(`/billing/start?plan=credit-${count}`)
-    await expect(page).toHaveURL(/\/pricing#credit-terms$/)
+    await expect(page).toHaveURL(/\/#pricing/)
     const response = await request.post('/api/billing/checkout', { data: { planId: `credit-${count}` } })
-    expect(response.status()).toBe(409)
-    expect((await response.json()).code).toBe('credit_sales_paused')
+    expect(response.status()).toBe(403)
+    expect((await response.json()).code).toBe('active_plan_required')
   }
 })
 
@@ -117,15 +117,54 @@ test('a plan opens checkout directly and duplicate clicks share a single request
   expect(posts).toEqual(['business'])
 })
 
-test('subscribers see their balance without another subscription offer or an unusable top-up', async ({ page }) => {
-  const status = { signedIn: true, creditBalance: 500, current: { planId: 'starter', planName: 'Starter', endsAt: '2027-01-24T00:00:00Z' } }
-  await page.route('**/api/billing/status', route => route.fulfill({ json: status }))
-  await page.route('**/api/billing/summary', route => route.fulfill({ json: status }))
+const subscriber = {
+  signedIn: true,
+  creditBalance: 500,
+  current: { planId: 'starter', planName: 'Starter', endsAt: '2027-01-24T00:00:00Z' },
+}
+
+test('subscribers see pack totals and one click starts one checkout, even on double click', async ({ page }) => {
+  const posts: string[] = []
+  await page.route('**/api/billing/status', route => route.fulfill({ json: { ...subscriber, checkoutAvailable: true } }))
+  await page.route('**/api/billing/summary', route => route.fulfill({ json: subscriber }))
+  await page.route('**/api/billing/checkout', async route => {
+    posts.push(route.request().postDataJSON().planId)
+    await route.fulfill({ status: 201, json: { url: new URL('/test-payment', route.request().url()).href } })
+  })
+  await page.route('**/test-payment', route => route.fulfill({ body: 'Test checkout' }))
   await page.goto('/')
-  await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Pricing' }).click()
+  await page.getByRole('button', { name: 'Buy credits' }).click()
   const balance = page.getByRole('region', { name: 'Credit balance' })
   await expect(balance).toContainText('500 credits')
-  await expect(balance).toContainText('New credit purchases are paused')
-  await expect(page.getByRole('button', { name: /^Choose |^Buy for/ })).toHaveCount(0)
+  await expect(balance).toContainText('Credits can’t be spent yet')
+  await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(0)
   await expect(page.getByText('Current plan', { exact: true })).toBeVisible()
+  for (const [price, credits, total] of [['9.99', '100', '600'], ['49.99', '500', '1,000'], ['99.99', '1,000', '1,500']]) {
+    await expect(page.getByRole('button', { name: 'Buy for $' + price + ', ' + credits + ' credits' })).toBeEnabled()
+    await expect(page.getByText(total + ' credits after purchase', { exact: true })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Buy for $49.99, 500 credits' }).evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(page).toHaveURL(/\/test-payment$/)
+  await page.goBack()
+  await page.reload()
+  expect(posts).toEqual(['credit-500'])
+})
+
+test('an unavailable gateway leaves prices and balance visible without a purchase action', async ({ page }) => {
+  await page.route('**/api/billing/status', route => route.fulfill({ json: { ...subscriber, checkoutAvailable: false } }))
+  await page.goto('/#pricing')
+  await expect(page.getByText(/Checkout is temporarily unavailable/)).toBeVisible()
+  await expect(page.getByText('$9.99', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Buy for/ })).toHaveCount(0)
+})
+
+test('payments under review have a support path and no duplicate payment action', async ({ page }) => {
+  await page.route('**/api/billing/checkout?*', route => route.fulfill({ json: { status: 'review', planId: 'credit-100' } }))
+  await page.goto('/billing/return?checkout=test')
+  await expect(page.getByRole('heading', { name: 'Payment under review' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Billing support' })).toHaveAttribute('href', 'mailto:team@helion.agency')
+  await expect(page.getByText(/Please don’t pay again/)).toBeVisible()
 })

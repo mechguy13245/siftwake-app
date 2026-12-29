@@ -371,6 +371,7 @@ export default function Page() {
       <noscript>
         <main className="public-review">
           <h1>Siftwake</h1>
+          <p>Siftwake uses AI to group feedback and can use a language model for competitor discovery. A sample brief shows how 13 of 37 fictional records about revision costs led to a proposed product test.</p>
           <p>Sign-in requires JavaScript. You can still read the sample brief, pricing, and policies.</p>
           <PublicResources />
         </main>
@@ -836,6 +837,9 @@ function Studio({
               </div>
               {!compactHeader && <p>{subtitle}</p>}
             </div>
+            {tab === 'brief' && billingPreview?.current && (
+              <button type="button" className="btn primary" onClick={() => navigate('pricing')}>Buy credits</button>
+            )}
             {tab === 'report' && !!w.evidence.length && (
               <div className="row toolbar">
                 {analyst && (

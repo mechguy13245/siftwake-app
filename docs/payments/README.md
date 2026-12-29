@@ -19,14 +19,14 @@ The three payment core directories are byte-for-byte copies. Update one copy, sy
 ## Catalog and payment ownership
 
 - Monthly subscriptions are Starter **$99**, Business **$499**, and Enterprise **$999**, in USD before applicable tax. Stable app IDs come from each app's binding of `catalog.ts`. VidLash keeps its original IDs for existing paid periods.
-- One-time credit packs are **100 / $9.99**, **500 / $49.99**, and **1,000 / $99.99**. Buying or resuming a pack requires a signed-in account and a current paid period. Public landing pages sell subscriptions. VidLash spends credits in its creation/export workflows. Gateleaf records top-ups in its own ledger. Siftwake has paused new top-ups because its research tools do not spend credits.
+- One-time credit packs are **100 / $9.99**, **500 / $49.99**, and **1,000 / $99.99**. Buying or resuming a pack requires a signed-in account and a current paid period. Public landing pages sell subscriptions. VidLash spends credits in its creation/export workflows. Gateleaf records top-ups in its own ledger. Siftwake offers optional balance-only packs to active subscribers. Its research tools cannot spend credits yet. Disclose this before checkout, in pricing terms and on the receipt.
 - Both customer charge and merchant payout must be USD. A checkout displaying dollars is evidence of charge currency only. Verify the provider ledger currency and the real payout account separately.
 - `PAYMENT_GATEWAYS` weights choose among eligible providers on a **new** checkout. The selected provider stays attached to that checkout, subscription, invoices, refunds, disputes, and management portal. Configuration can remove a provider from new routing while its existing subscriptions still reconcile.
 - Test and live credentials, catalog IDs, webhooks, payment rows, and entitlements are separated. Hosted billing requires the restricted database connection. Local isolated rehearsals can use the in-memory store.
 
 ## Runtime flow
 
-1. Pricing links go directly to `/billing/start?plan=<key>`. The page shows progress while the app opens hosted checkout (or the supported Razorpay client checkout). Existing app sessions carry through. Guests retain their offer through sign-in.
+1. Pricing buttons start checkout with a single POST and show progress in place. External plan links can still use `/billing/start?plan=<key>`. Saved Siftwake pack links open the studio pricing screen without starting a payment. Existing app sessions carry through. Guests retain their offer through sign-in.
 2. `POST /api/billing/checkout` validates the origin, account, offer, and credit eligibility. The service checks provider availability, reserves a row, and stores the provider session and launch details before navigating the browser.
 3. `/billing/return?checkout=<id>` polls the account-scoped status endpoint. The provider's signed webhook can drive the same reconciliation in parallel. A browser success URL, a subscription lifecycle event, or a visible payment-success message alone grants nothing.
 4. The adapter reads the payment back from the provider. The service verifies identity and mode, USD currency and settlement, the exact price excluding tax, the plan or pack, and the paid monthly period when applicable. The shared database records the verified grant and prevents duplicate or overlapping grants.
