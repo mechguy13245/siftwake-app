@@ -32,7 +32,7 @@ export function Pricing({
             <div>
               <strong>Monthly subscriptions</strong>
               <p>
-                Prices are in USD per month. Checkout is handled by Dodo Payments.
+                Prices are in USD per month. Payment is completed through secure hosted checkout.
               </p>
             </div>
           </div>

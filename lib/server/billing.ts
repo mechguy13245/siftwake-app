@@ -64,7 +64,7 @@ async function build(): Promise<BillingService> {
     app: 'siftwake',
     checkoutHost: new URL(SIFTWAKE_APP_ORIGIN).hostname,
     plans: SIFTWAKE_PLANS,
-    gateways: gatewaysFromEnv(process.env, log),
+    gateways: gatewaysFromEnv(process.env, log, "siftwake"),
     store,
     routing: process.env.PAYMENT_GATEWAYS,
     log,
