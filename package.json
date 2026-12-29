@@ -35,6 +35,7 @@
     "@supabase/ssr": "0.10.2",
     "@supabase/supabase-js": "2.120.0",
     "@vercel/blob": "3.0.0",
+    "@whop/sdk": "2.8.1",
     "csv-parse": "7.0.3",
     "dodopayments": "2.68.0",
     "htmlparser2": "10.0.0",
