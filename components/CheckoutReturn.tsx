@@ -1,6 +1,7 @@
 'use client'
 
 import success from './payment-success.module.css'
+import { creditDisclosure } from '@/lib/credit-policy'
 import Link from 'next/link'
 import { BILLING_COPY, formatPlanDate, useCheckoutReturn } from '../lib/payments/client'
 import styles from './Pricing.module.css'
@@ -69,18 +70,31 @@ export function CheckoutReturn({
             {outcome.live ? 'Payment confirmed' : 'Test payment confirmed'}
           </span>
           <h1>{outcome.credits ? `+${outcome.credits.toLocaleString("en-US")} credits added` : BILLING_COPY.paid(plan)}</h1>
-          <p>Open your watchlist, compare customer feedback and build your next research brief.</p>
+          <p>{outcome.credits ? creditDisclosure : 'Open your watchlist, compare customer feedback and build your next research brief.'}</p>
           {outcome.period && (<div className={success.period}>
             <span>Paid through</span>
             <strong>{formatPlanDate(outcome.period.endsAt)}</strong>
           </div>)}
-          <Link className={success.action} href="/">
-            Open your studio <span aria-hidden="true">→</span>
+          <Link className={success.action} href={outcome.credits ? '/#pricing' : '/'}>
+            {outcome.credits ? 'View balance' : 'Open your studio'} <span aria-hidden="true">→</span>
           </Link>
         </div>
       </section>
     )
   }
+  if (state === 'review') {
+    return (
+      <section className={styles.intro} aria-live="polite">
+        <h1>Payment under review</h1>
+        <p>Please don’t pay again. Contact billing support to check your payment.</p>
+        <div className={styles.returnActions}>
+          <a className="btn primary" href="mailto:team@helion.agency">Billing support</a>
+          <Link className="btn" href="/#pricing">View billing</Link>
+        </div>
+      </section>
+    )
+  }
+  const isPack = outcome?.planId?.startsWith('credit-')
   const heading =
     state === 'paid'
       ? BILLING_COPY.paid(plan)
@@ -111,8 +125,8 @@ export function CheckoutReturn({
           </Link>
         )}
         {(state === 'failed' || (state === 'open' && slow)) && (
-          <Link className="btn primary" href="/pricing">
-            Choose a plan
+          <Link className="btn primary" href={isPack ? '/#pricing' : '/pricing'}>
+            {isPack ? 'View balance' : 'Choose a plan'}
           </Link>
         )}
         {state === 'signed_out' && (

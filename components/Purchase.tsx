@@ -63,8 +63,8 @@ export function PurchaseOptions({ children }: { children: ReactNode }) {
   );
 }
 
-export function PurchaseButton({ offer, label, children, className }: {
-  offer: string; label: string; children: ReactNode; className: string;
+export function PurchaseButton({ offer, label, children, className, description }: {
+  offer: string; label: string; description?: string; children: ReactNode; className: string;
 }) {
   const checkout = useContext(Checkout);
   if (!checkout) throw new Error("PurchaseButton requires PurchaseOptions");
@@ -75,7 +75,7 @@ export function PurchaseButton({ offer, label, children, className }: {
   return (
     <>
       <button type="button" className={className} aria-label={opening ? "Opening checkout" : label}
-        aria-busy={opening} disabled={!!pending || review} onClick={() => launch(offer)}>
+        aria-describedby={description} aria-busy={opening} disabled={!!pending || review} onClick={() => launch(offer)}>
         {opening ? <><LoaderCircle aria-hidden="true" size={16} className={css.spin} /> Opening…</> : children}
       </button>
       {opening && <span role="status" className={css.srOnly}>Opening checkout</span>}
