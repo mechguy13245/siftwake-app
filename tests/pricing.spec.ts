@@ -90,7 +90,7 @@ test('public review resources are readable without a studio session', async ({ b
 })
 
 test('old credit links and direct requests cannot start a new credit checkout', async ({ page, request }) => {
-  for (const count of [100, 500, 1000]) {
+  for (const count of [100, 500, 1000, 10_000, 50_000, 100_000]) {
     await page.goto(`/billing/start?plan=credit-${count}`)
     await expect(page).toHaveURL(/\/pricing#credit-terms$/)
     const response = await request.post('/api/billing/checkout', { data: { planId: `credit-${count}` } })

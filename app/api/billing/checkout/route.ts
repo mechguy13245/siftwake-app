@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { creditSalesPaused } from '@/lib/credit-policy'
-import { CREDIT_PACKS } from '@/lib/payments/catalog'
+import { isCreditOffer } from '@/lib/payments/types'
 import { billingHandlers, withAccount } from '@/lib/server/billing'
 
 export const runtime = 'nodejs'
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
   const body: unknown = await request.clone().json().catch(() => null)
   if (
     body && typeof body === 'object' && 'planId' in body &&
-    CREDIT_PACKS.some((pack) => pack.id === body.planId)
+    typeof body.planId === 'string' && isCreditOffer(body.planId)
   ) {
     return Response.json(
       { error: creditSalesPaused, code: 'credit_sales_paused' },
