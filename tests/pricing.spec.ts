@@ -76,6 +76,9 @@ test('public review resources are readable without a studio session', async ({ b
     await expect(page.getByText(/MiniLM embedding model/)).toBeVisible()
     await page.getByRole('link', { name: 'Pricing and credit terms' }).click()
     await expect(page.getByText(/New credit purchases are paused/)).toBeVisible()
+    const packs = page.getByRole('list', { name: 'Planned one-time credit packs' })
+    await expect(packs).toContainText('50,000 credits for $2,999 USD')
+    await expect(packs).toContainText('100,000 credits for $4,999 USD ($4,998 at checkout before tax)')
     for (const [label, heading] of [
       ['Terms and acceptable use', 'Terms and acceptable use'],
       ['Privacy', 'Privacy policy'],
@@ -90,10 +93,10 @@ test('public review resources are readable without a studio session', async ({ b
 })
 
 test('old credit links and direct requests cannot start a new credit checkout', async ({ page, request }) => {
-  for (const count of [100, 500, 1000, 10_000, 50_000, 100_000]) {
-    await page.goto(`/billing/start?plan=credit-${count}`)
+  for (const id of ['100', '500', '1000', '10000', '50000', '100000', '50000-2999', '100000-4998']) {
+    await page.goto(`/billing/start?plan=credit-${id}`)
     await expect(page).toHaveURL(/\/pricing#credit-terms$/)
-    const response = await request.post('/api/billing/checkout', { data: { planId: `credit-${count}` } })
+    const response = await request.post('/api/billing/checkout', { data: { planId: `credit-${id}` } })
     expect(response.status()).toBe(409)
     expect((await response.json()).code).toBe('credit_sales_paused')
   }

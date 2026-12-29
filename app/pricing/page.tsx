@@ -35,7 +35,10 @@ export default function PricingPage() {
           <h2 id="credit-title">Credit terms</h2>
           <ul aria-label="Planned one-time credit packs">
             {CREDIT_PACKS.map((pack) => (
-              <li key={pack.id}>{pack.name} for {formatUsd(pack.priceCents)} USD</li>
+              <li key={pack.id}>
+                {pack.name} for {formatUsd(pack.displayPriceCents ?? pack.priceCents)} USD
+                {pack.displayPriceCents && ` (${formatUsd(pack.priceCents)} at checkout before tax)`}
+              </li>
             ))}
           </ul>
           <p>{creditSalesPaused} Existing balances remain visible in the studio. For a question about a previous credit purchase, use the <Link href="/refunds">billing support instructions</Link>.</p>
