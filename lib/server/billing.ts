@@ -83,7 +83,7 @@ export function billing(): Promise<BillingService> {
 // The refreshed cookies must reach the browser, so each request keeps its client.
 const accounts = new WeakMap<Request, NonNullable<ReturnType<typeof accountClient>>>()
 
-async function billingUser(request: Request): Promise<BillingUser | null> {
+export async function billingUser(request: Request): Promise<BillingUser | null> {
   const req = request as NextRequest
   const account = accounts.get(request)
   if (account) {

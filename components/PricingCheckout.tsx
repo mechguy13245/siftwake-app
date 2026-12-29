@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { creditSalesPaused } from '@/lib/credit-policy'
-import { Info } from 'lucide-react'
+import type { BillingPreview } from './useBillingPreview'
+import { Coins, Info } from 'lucide-react'
 import { SubscriptionCards } from './SubscriptionCards'
 import type { plans as catalogPlans } from '@/lib/plans'
 import {
@@ -14,11 +15,12 @@ import {
 import styles from './Pricing.module.css'
 
 /** Live plan state and hosted checkout for the signed-in studio. */
-export function PricingCheckout({ plans }: { plans: readonly (typeof catalogPlans)[number][] }) {
-  const { status, failed } = useBillingStatus()
+export function PricingCheckout({ plans, preview }: { plans: readonly (typeof catalogPlans)[number][]; preview?: BillingPreview }) {
+  const { status, failed, refresh } = useBillingStatus()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const current = status?.current ?? null
+  const current = status ? status.current : preview?.current
+  const balance = status ? status.creditBalance : preview?.creditBalance
 
   async function go(action: () => Promise<{ message: string } | null>) {
     if (busy) return
@@ -45,7 +47,7 @@ export function PricingCheckout({ plans }: { plans: readonly (typeof catalogPlan
             {problem ||
               (current
                 ? `Paid through ${formatPlanDate(current.endsAt)}. ${
-                    status?.subscription?.cancelAtPeriodEnd || status?.subscription?.status === 'cancelled' ? 'It won’t renew.' : 'It renews automatically.'
+                    !status?.subscription ? '' : status.subscription.cancelAtPeriodEnd || status.subscription.status === 'cancelled' ? 'It won’t renew.' : 'It renews automatically.'
                   }`
                 : status?.subscription?.status === 'on_hold'
                   ? 'Your last renewal payment failed. Update your card in Manage billing.'
@@ -62,11 +64,16 @@ export function PricingCheckout({ plans }: { plans: readonly (typeof catalogPlan
           )}
         </div>
       </div>
-      {status?.signedIn && (status.creditBalance ?? 0) > 0 && (
-        <div>
-          <p>Credit balance <strong>{status.creditBalance?.toLocaleString('en-US')}</strong></p>
-          <p>{creditSalesPaused} <a href="/pricing#credit-terms">Credit terms</a></p>
-        </div>
+      {failed && <button type="button" className="btn" onClick={refresh}>Retry billing details</button>}
+      {(status ? status.signedIn : !!preview) && typeof balance === 'number' && (
+        <section className={styles.creditSummary} aria-label="Credit balance">
+          <Coins size={22} aria-hidden="true" />
+          <div>
+            <strong>{balance.toLocaleString('en-US')} {balance === 1 ? 'credit' : 'credits'}</strong>
+            <p>{creditSalesPaused}</p>
+          </div>
+          <a className="btn" href="/pricing#credit-terms">Credit terms</a>
+        </section>
       )}
       <SubscriptionCards offers={plans} currentPlan={current?.planId} />
     </>

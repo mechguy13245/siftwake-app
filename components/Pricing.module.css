@@ -184,3 +184,19 @@ span.check > svg {
   border-inline-start: 3px solid var(--accent);
   background: var(--sw-mist);
 }
+
+.creditSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.creditSummary svg { color: var(--accent); }
+.creditSummary div { flex: 1 1 200px; }
+.creditSummary strong { font-size: 18px; letter-spacing: -.025em; }
+.creditSummary p { margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.creditSummary a { min-height: 44px; }

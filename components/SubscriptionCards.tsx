@@ -1,9 +1,7 @@
-import { ArrowRight } from "lucide-react";
-import { PricingCard } from "@/components/ui/pricing-card";
-import { PricingSection } from "@/components/ui/pricing-section";
+import { PurchaseButton, PurchaseOptions } from "./Purchase";
 import { formatUsd } from "@/lib/payments/catalog";
 import type { plans } from "@/lib/plans";
-import styles from "./Pricing.module.css";
+import css from "./PaymentOptions.module.css";
 
 export function SubscriptionCards({
   offers,
@@ -13,24 +11,23 @@ export function SubscriptionCards({
   currentPlan?: string;
 }) {
   return (
-    <PricingSection>
-      {offers.map((plan) => (
-        <PricingCard
-          key={plan.key}
-          heading="h2"
-          name={plan.name}
-          price={formatUsd(plan.priceCents)}
-          period="USD / month"
-          description={plan.audience}
-          badge={plan.key === "business" ? "Recommended" : undefined}
-          action={currentPlan === plan.key ? <span className={styles.status}>Your current plan</span> : (
-            <a className={`btn ${plan.key === "business" ? "primary " : ""}${styles.action}`}
-              href={`/billing/start?plan=${plan.key}`} aria-label={`Get started with ${plan.name}`}>
-              Get started <ArrowRight size={15} aria-hidden="true" />
-            </a>
-          )}
-        />
-      ))}
-    </PricingSection>
+    <section aria-label="Monthly plans" className={css.offers}>
+      <PurchaseOptions>
+        {offers.map(plan => (
+          <article key={plan.key} className={css.row} aria-label={plan.name + " plan"}>
+            <div className={css.info}>
+              <strong>{plan.name}{plan.key === "business" && <span className={css.recommended}>Recommended</span>}</strong>
+              <span>{plan.audience}</span>
+            </div>
+            <div className={css.price}><strong>{formatUsd(plan.priceCents)}</strong><span>USD / month</span></div>
+            {currentPlan === plan.key ? <span className={css.current}>Current plan</span> : !currentPlan && (
+              <PurchaseButton offer={plan.key} label={`Choose ${plan.name}`} className={css.buy}>
+                Choose {plan.name}
+              </PurchaseButton>
+            )}
+          </article>
+        ))}
+      </PurchaseOptions>
+    </section>
   );
 }

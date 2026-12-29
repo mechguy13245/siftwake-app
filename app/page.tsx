@@ -32,6 +32,7 @@ import { Competitors } from '../components/Competitors'
 import { CreateWorkspace } from '../components/CreateWorkspace'
 import { Portfolio } from '../components/Portfolio'
 import { Pricing } from '../components/Pricing'
+import { useBillingPreview } from '../components/useBillingPreview'
 import { AccountAuth, AccountScreen, AuthShell } from '../components/AccountAuth'
 import { PublicResources } from '../components/PublicResources'
 import {
@@ -588,6 +589,7 @@ function Studio({
   const reviewer = data.user.role !== 'analyst',
     analyst = data.user.role !== 'reviewer',
     owner = data.user.role === 'owner'
+  const billingPreview = useBillingPreview(owner ? data.user.name : undefined)
   const close = () => {
     setPanel(undefined)
     setDialogError('')
@@ -970,7 +972,7 @@ function Studio({
           {tab === 'decisions' && (
             <Decisions data={data} open={(d) => setDecisionId(d.id)} goBrief={() => navigate('report')} />
           )}
-          {tab === 'pricing' && <Pricing interactive />}
+          {tab === 'pricing' && <Pricing interactive preview={billingPreview} />}
           {tab === 'watchlist' && (
             <Competitors
               data={data}

@@ -19,9 +19,7 @@ test('public pricing is readable without a studio session or private workspace r
     const card = page.getByRole('article', { name: name + ' plan' })
     await expect(card).toContainText(price)
     await expect(card).toContainText('USD / month')
-    await expect(card.getByRole('link', { name: `Get started with ${name}` })).toHaveAttribute(
-      'href', `/billing/start?plan=${name.toLowerCase()}`,
-    )
+    await expect(card.getByRole('button', { name: `Choose ${name}` })).toBeEnabled()
   }
   await expect(page.getByRole('article', { name: 'Business plan' })).toContainText('Recommended')
   await expect(page.getByRole('button', { name: 'Buy credits' })).toHaveCount(0)
@@ -99,4 +97,35 @@ test('old credit links and direct requests cannot start a new credit checkout', 
     expect(response.status()).toBe(409)
     expect((await response.json()).code).toBe('credit_sales_paused')
   }
+})
+
+test('a plan opens checkout directly and duplicate clicks share a single request', async ({ page }) => {
+  const posts: string[] = []
+  await page.route('**/api/billing/checkout', async route => {
+    posts.push(route.request().postDataJSON().planId)
+    await route.fulfill({ status: 201, json: { url: new URL('/test-payment', route.request().url()).href } })
+  })
+  await page.route('**/test-payment', route => route.fulfill({ body: 'Test checkout' }))
+  await page.goto('/pricing')
+  await page.getByRole('button', { name: 'Choose Business' }).evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(page).toHaveURL(/\/test-payment$/)
+  await page.goBack()
+  await page.reload()
+  expect(posts).toEqual(['business'])
+})
+
+test('subscribers see their balance without another subscription offer or an unusable top-up', async ({ page }) => {
+  const status = { signedIn: true, creditBalance: 500, current: { planId: 'starter', planName: 'Starter', endsAt: '2027-01-24T00:00:00Z' } }
+  await page.route('**/api/billing/status', route => route.fulfill({ json: status }))
+  await page.route('**/api/billing/summary', route => route.fulfill({ json: status }))
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Pricing' }).click()
+  const balance = page.getByRole('region', { name: 'Credit balance' })
+  await expect(balance).toContainText('500 credits')
+  await expect(balance).toContainText('New credit purchases are paused')
+  await expect(page.getByRole('button', { name: /^Choose |^Buy for/ })).toHaveCount(0)
+  await expect(page.getByText('Current plan', { exact: true })).toBeVisible()
 })

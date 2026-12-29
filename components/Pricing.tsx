@@ -1,4 +1,5 @@
 
+import type { BillingPreview } from './useBillingPreview'
 import { Check, Info } from 'lucide-react'
 import { SubscriptionCards } from './SubscriptionCards'
 import { plans } from '../lib/plans'
@@ -11,20 +12,15 @@ const tools = [
   'Experiments and recorded outcomes',
 ] as const
 
-/**
- * `interactive` shows live plan state and checkout buttons (the signed-in
- * studio). The public page passes `available` from the server instead, so it
- * makes no browser API requests.
- */
-export function Pricing({
-  interactive = false,
-}: {
+/** Public pricing renders the catalog without a private account request. */
+export function Pricing({ interactive = false, preview }: {
   interactive?: boolean
+  preview?: BillingPreview
 }) {
   return (
     <div className={styles.pricing}>
       {interactive ? (
-        <PricingCheckout plans={plans} />
+        <PricingCheckout plans={plans} preview={preview} />
       ) : (
         <>
           <div className={styles.notice}>
@@ -32,7 +28,7 @@ export function Pricing({
             <div>
               <strong>Monthly subscriptions</strong>
               <p>
-                Prices are in USD per month. Payment is completed through secure hosted checkout.
+                Prices are in USD. Plans renew monthly until you cancel. Tax may apply.
               </p>
             </div>
           </div>
