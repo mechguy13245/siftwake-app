@@ -4,7 +4,8 @@ import { normalizeSiteUrl, readSite, SiteReadError, type SitePage } from '../dis
 import type { Discovery, DiscoveryCoverage, SiteChange, SiteSnapshot } from '../discovery/types'
 import { expect, type State } from './db'
 import { day } from './example'
-import { approvedConfig } from './research'
+import { z } from 'zod'
+import { approvedConfig, name } from './research'
 import { withDiscoveryTrace, discoveryFailureCode, type DiscoveryDiagnostics } from '../mastra/discovery'
 
 type Dependencies = {
@@ -225,12 +226,40 @@ function savePages(w: State, results: ReadResult[], now: number, reset = false) 
   d.nextCheck = d.monitoring ? instant(now + day) : undefined
 }
 
+export function watchlistEntry(existing: State['product']['competitors'] = []) {
+  const urls = existing.flatMap((item) => (item.url ? [item.url] : []))
+  return z.object({
+    name: existing.length ? name.or(z.enum(existing.map((item) => item.name))) : name,
+    job: z.string().trim().max(240),
+    url: z
+      .string()
+      .url()
+      .refine((value) => {
+        const url = URL.parse(value)
+        return (
+          url?.protocol === 'https:' &&
+          !url.password &&
+          !url.username &&
+          (value.length <= 500 || urls.includes(value))
+        )
+      })
+      .optional(),
+  })
+}
+const importedEntry = watchlistEntry()
+
 function updateWatchlist(w: State) {
   const d = w.discovery!
   // Product-bound imports and feeds keep their exact names. Discovery can name a
   // previously empty project without breaking any existing evidence relationship.
-  if (!w.evidence.length && w.sources.every((s) => s.provider === 'manual'))
-    w.product.name = d.profile.name.slice(0, 100)
+  const profile = name.safeParse(d.profile.name)
+  if (
+    profile.success &&
+    !w.evidence.length &&
+    w.sources.every((s) => s.provider === 'manual') &&
+    !w.product.competitors.some((item) => item.name.toLowerCase() === profile.data.toLowerCase())
+  )
+    w.product.name = profile.data
   if (!w.product.question || /^(?:https?:\/\/)?[\w.-]+\.[a-z]{2,}\/?$/i.test(w.product.question.trim()))
     w.product.question = 'Which competitor product and pricing changes should we investigate next?'
   const names = new Set([
@@ -239,12 +268,14 @@ function updateWatchlist(w: State) {
   ])
   for (const competitor of d.competitors) {
     if (names.has(competitor.name.toLowerCase()) || w.product.competitors.length >= 50) continue
-    w.product.competitors.push({
+    const entry = importedEntry.safeParse({
       name: competitor.name,
       url: competitor.url,
       job: competitor.reason.slice(0, 240),
     })
-    names.add(competitor.name.toLowerCase())
+    if (!entry.success) continue
+    w.product.competitors.push(entry.data)
+    names.add(entry.data.name.toLowerCase())
   }
 }
 

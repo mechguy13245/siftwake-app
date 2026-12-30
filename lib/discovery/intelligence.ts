@@ -469,11 +469,16 @@ function decodeReport(
       reject(diagnostic, 'candidate_relevance')
       continue
     }
-    const citations = competitor.citations.flatMap((citation) => {
+    const byUrl = new Map<string, { url: string; title: string }>()
+    for (const citation of competitor.citations) {
       const resolved = resolveCitation(citation)
-      return resolved ? [resolved] : []
-    })
-    if (!citations.some((citation) => relatedHost(competitorUrl, citation.url))) {
+      if (!resolved) continue
+      const url = storedSourceUrl(resolved.url)
+      byUrl.set(url, { ...resolved, url })
+    }
+    const citations = [...byUrl.values()]
+    const official = citations.findIndex((citation) => relatedHost(competitorUrl, citation.url))
+    if (official < 0) {
       reject(diagnostic, 'official_source_missing')
       continue
     }
@@ -481,6 +486,7 @@ function decodeReport(
       reject(diagnostic, 'candidate_limit')
       continue
     }
+    if (official >= 5) citations[4] = citations[official]
     names.add(name)
     websites.push(competitorUrl)
     competitors.push({
@@ -488,14 +494,7 @@ function decodeReport(
       url: competitorUrl,
       reason: competitor.reason,
       relationship: competitor.relationship,
-      citations: [
-        ...new Map(
-          citations.map((citation) => {
-            const stored = { ...citation, url: storedSourceUrl(citation.url) }
-            return [stored.url, stored]
-          }),
-        ).values(),
-      ].slice(0, 5),
+      citations: citations.slice(0, 5),
     })
   }
   diagnostic.candidatesAccepted = competitors.length
@@ -508,6 +507,7 @@ function decodeReport(
   )
   const checked = new Date(site.fetchedAt).toISOString().slice(0, 10)
   const observations: ResearchResult['observations'] = []
+  const claims = new Set<string>()
   diagnostic.stage = 'observations'
   diagnostic.observationsReceived = report.observations.length
   for (const value of report.observations) {
@@ -527,6 +527,10 @@ function decodeReport(
       reject(diagnostic, 'observation_source')
       continue
     }
+    const url = storedSourceUrl(source.url)
+    const claim = JSON.stringify([product.name, citationIdentity(url), observation.kind, observation.detail])
+    if (claims.has(claim)) continue
+    claims.add(claim)
     if (observations.length >= 10) {
       reject(diagnostic, 'observation_limit')
       continue
@@ -534,7 +538,7 @@ function decodeReport(
     observations.push({
       ...observation,
       product: product.name,
-      url: storedSourceUrl(source.url),
+      url,
       detail: `Vendor claim observed ${checked}: ${observation.detail}`,
     })
   }

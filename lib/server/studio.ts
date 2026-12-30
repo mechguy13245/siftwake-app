@@ -32,35 +32,22 @@ import {
 import { checkpoints } from '../checkpoints'
 import { normalizeSiteUrl, SiteReadError } from '../discovery/site'
 import { researchConfigured } from '../discovery/intelligence'
-import { discover, checkDiscovery, reserveDiscovery } from './discovery'
+import { discover, checkDiscovery, reserveDiscovery, watchlistEntry } from './discovery'
 import type { Source, Run, Overview } from '../types'
 
 const country = z.string().transform(countryCode).pipe(z.string().length(2))
 const question = z.string().trim().min(1).max(300)
-const project = z.object({
-  name,
-  country,
-  question,
-  due: z.iso.date(),
-  options: z.string().max(1200),
-  competitors: z
-    .array(
-      z.object({
-        name,
-        job: z.string().trim().max(240),
-        url: z
-          .string()
-          .max(500)
-          .url()
-          .refine((u) => {
-            const url = new URL(u)
-            return url.protocol === 'https:' && !url.password && !url.username
-          })
-          .optional(),
-      }),
-    )
-    .max(50),
-})
+function project(existing?: State['product']) {
+  return z.object({
+    name: existing ? name.or(z.literal(existing.name)) : name,
+    country,
+    question,
+    due: z.iso.date(),
+    options: z.string().max(1200),
+    competitors: z.array(watchlistEntry(existing?.competitors)).max(50),
+  })
+}
+
 const policy = z.object({
   name,
   retentionDays: z.number().int().min(1).max(365),
@@ -321,7 +308,7 @@ export async function execute(user: Identity, p: Params) {
   }
   if (action === 'create') {
     expect(owner && !user.scope, 'Owner access required.', 403)
-    const product = project.parse({
+    const product = project().parse({
       name: p.name,
       question: p.question,
       country: p.country,
@@ -404,7 +391,7 @@ export async function execute(user: Identity, p: Params) {
         return
       case 'product': {
         expect(canEdit, 'Analyst access required.', 403)
-        const next = project.parse(p.product)
+        const next = project(w.product).parse(p.product)
         const names = [next.name, ...next.competitors.map((c) => c.name)]
         expect(
           new Set(names.map((s) => s.toLowerCase())).size === names.length,
