@@ -49,9 +49,13 @@
     "gateway_unavailable", "active_plan_required", "already_subscribed", "other_checkout",
     "billing_error", "billing_unavailable", "network_error",
   ]);
+  const creditOffers = new Set([
+    "credit-100", "credit-500", "credit-1000", "credit-50000", "credit-100000",
+    "credit-10000", "credit-50000-1999", "credit-100000-2999", "credit-50000-2999", "credit-100000-4998",
+  ]);
   const offer = (value) => typeof value === "string" ?
     value.match(/(?:^|-)(starter|business|enterprise)$/)?.[1] ??
-      (/^credit-(100|500|1000|10000|50000-2999|100000-4998)$/.test(value) ? value : undefined) : undefined;
+      (creditOffers.has(value) ? value : undefined) : undefined;
   function pathname() {
     const path = location.pathname.replace(/\/$/, "") || "/";
     if (pages.has(path)) return path;

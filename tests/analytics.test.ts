@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { CREDIT_PACKS } from '../lib/payments/catalog'
+import { CREDIT_PACKS_FOR_RECONCILIATION } from '../lib/payments/catalog'
 import { GATEWAY_IDS, PLAN_KEYS } from '../lib/payments/types'
 
 test('checkout analytics retain catalog offers and gateways and omit unknown identifiers', () => {
@@ -29,7 +29,7 @@ test('checkout analytics retain catalog offers and gateways and omit unknown ide
     },
   })
   for (const gateway of GATEWAY_IDS) {
-    for (const offer of [...PLAN_KEYS, ...CREDIT_PACKS.map((pack) => pack.id)]) {
+    for (const offer of [...PLAN_KEYS, ...CREDIT_PACKS_FOR_RECONCILIATION.map((pack) => pack.id)]) {
       window.helionAnalytics('checkout opened', { offer, gateway })
       const sent = events.pop()!
       assert.equal(sent.offer, offer)
