@@ -83,8 +83,7 @@ export function makeBatch(source: Source) {
         const row = normalize(input)
         if (row.product !== source.product || !row.externalId)
           throw new SourceError('Missing record ID or incorrect product.')
-        if (Date.parse(row.date) >= cutoff) rows.set(row.externalId, row)
-        else removed.add(row.externalId)
+        rows.set(row.externalId, row)
       } catch (e) {
         errors.push('Record ' + read + ': ' + (e instanceof SourceError ? e.message : 'Invalid record.'))
       }
@@ -94,6 +93,7 @@ export function makeBatch(source: Source) {
       removed.add(id)
     },
     finish(cursor: string | undefined): Batch {
+      for (const [id, row] of rows) if (Date.parse(row.date) < cutoff) removed.add(id)
       for (const id of removed) rows.delete(id)
       return { rows: [...rows.values()], deletedIds: [...removed], cursor, errors }
     },
