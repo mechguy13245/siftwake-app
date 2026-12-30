@@ -390,3 +390,65 @@ test('evidence expiry still runs before discovery and is saved in the same commi
   assert.equal(saved.lastMonday, w.lastMonday)
   assert.equal(saved.discovery?.lastChecked, iso())
 })
+
+test('a website-only check preserves an approved export until evidence expires', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: fixed })
+  const { refresh, markdown } = await import('../lib/server/research')
+  const w = monitored('approved-monitoring')
+  w.sources[0].exportAllowed = true
+  w.evidence = [
+    {
+      id: 'review',
+      sourceId: 'manual',
+      revision: 1,
+      importedAt: iso(),
+      expiresAt: iso(1),
+      product: w.product.name,
+      text: 'Export failed',
+      language: 'en',
+      country: 'US',
+      date: iso(-1),
+      kind: 'review',
+      classification: { theme: 'Export & delivery', sentiment: 'negative', by: 'owner', at: iso() },
+    },
+  ]
+  await refresh(w)
+  w.approved = { by: 'owner', at: iso() }
+  assert.ok(markdown(w))
+  await insert(w)
+  const checks = { checkDiscovery: (current: State) => checkDiscovery(current, { read: readPage }) }
+  assert.equal(await checkWorkspace(w.id, checks), true)
+  const saved = await get(w.id)
+  assert.equal(saved.discovery?.changes.length, 1)
+  assert.deepEqual(saved.approved, w.approved)
+  assert.deepEqual(saved.analysis, JSON.parse(JSON.stringify(w.analysis)))
+  assert.ok(markdown(saved))
+  t.mock.timers.tick(day)
+  await checkWorkspace(w.id, checks)
+  assert.equal((await get(w.id)).approved, undefined)
+})
+
+test('processing scheduled SQL targets reads no unrelated workspace payloads', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: fixed })
+  const { dueTargets, checkTarget } = await import('../lib/server/scheduler')
+  const store = await db()
+  const before = new Set(await dueTargets())
+  for (let i = 0; i < 6; i++) {
+    const w = blank('scheduled-' + i, monitored('seed').product)
+    if (i < 2) w.sources[0].expires = date(-1)
+    await insert(w)
+  }
+  const selected = (await dueTargets()).filter((token) => !before.has(token))
+  assert.equal(selected.length, 2)
+  const query = store.sql
+  let payloads = 0
+  t.mock.method(store, 'sql', async (sql: string, args?: unknown[]) => {
+    const rows = await query(sql, args)
+    payloads += rows.filter((row) => 'payload' in row).length
+    return rows
+  })
+  for (const token of selected) assert.equal(await checkTarget(token), true)
+  assert.equal(payloads, 2)
+  assert.equal(await checkTarget('unknown'), false)
+  assert.equal(await checkTarget(selected[0]), false)
+})
