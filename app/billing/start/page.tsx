@@ -11,5 +11,5 @@ export default async function Checkout({
   const { plan, resuming } = await searchParams
   const selected = typeof plan === 'string' ? plan : ''
   if (isCreditOffer(selected)) redirect('/#pricing')
-  return <CheckoutStart key={selected} selected={selected} resuming={resuming === '1'} login="/login" />
+  return <CheckoutStart key={selected} selected={selected} resuming={resuming === '1'} login="/login" manageHref="/#pricing" />
 }

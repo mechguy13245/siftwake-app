@@ -591,3 +591,24 @@ test('only a private owner can enable watchlisted GNOME topics, with no export o
   )
   assert.equal((await snapshot(owner, sample.id)).workspace.evidence.length, sample.evidence.length)
 })
+
+test('supplier IDs survive independent withdrawal and editing of identical reviews', async () => {
+  const { ingest } = await import('../lib/server/research')
+  const reviews = ['a', 'b'].map((externalId) => ({ ...note, kind: 'review' as const, externalId }))
+  for (const withdrawn of reviews) {
+    const w = await get((await fresh()).id)
+    const source = { ...w.sources[0], provider: 'licensed' as const, id: 'feed' }
+    assert.equal(ingest(w, source, reviews).accepted, 2)
+    assert.equal(ingest(w, source, reviews).duplicates, 2)
+    const survivor = w.evidence.find((e) => e.externalId !== withdrawn.externalId)!
+    assert.equal(ingest(w, source, [], [], [withdrawn.externalId]).deleted, 1)
+    assert.deepEqual(w.evidence, [survivor])
+    const revised = { ...reviews[0], externalId: survivor.externalId, text: 'Updated review' }
+    assert.equal(ingest(w, source, [revised]).updated, 1)
+    assert.equal(w.evidence[0].id, survivor.id)
+    assert.equal(w.evidence[0].expiresAt, survivor.expiresAt)
+    assert.equal(w.evidence[0].text, revised.text)
+  }
+  const w = await get((await fresh()).id)
+  assert.equal(ingest(w, w.sources[0], reviews).duplicates, 1)
+})

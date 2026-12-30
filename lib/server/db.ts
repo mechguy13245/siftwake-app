@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
+import { createHmac, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
 import type { Workspace, ResearchRun } from '../types'
 import type { BlobStore } from './blob'
 
@@ -85,6 +85,18 @@ async function open(): Promise<DB> {
   await sql(
     'CREATE TABLE IF NOT EXISTS studio_workspace(id text primary key, rev int not null, payload text not null, created timestamptz default now())',
   )
+  await sql('ALTER TABLE studio_workspace ADD COLUMN IF NOT EXISTS maintenance_token text')
+  await sql('CREATE UNIQUE INDEX IF NOT EXISTS studio_workspace_token ON studio_workspace(maintenance_token)')
+  const missing = await sql('SELECT id FROM studio_workspace WHERE maintenance_token IS NULL')
+  if (missing.length) {
+    const tokens = missing.map(({ id }) => ({ id, token: maintenanceToken(key, String(id)) }))
+    await sql(
+      `UPDATE studio_workspace w SET maintenance_token = t.token
+       FROM jsonb_to_recordset($1::jsonb) AS t(id text, token text)
+       WHERE w.id = t.id AND w.maintenance_token IS NULL`,
+      [JSON.stringify(tokens)],
+    )
+  }
   await sql(
     'CREATE TABLE IF NOT EXISTS studio_member(id text primary key, workspace text not null references studio_workspace(id) on delete cascade, name text not null, role text not null, digest text unique not null, expires timestamptz not null)',
   )
@@ -137,6 +149,10 @@ function unpack(key: Buffer, row: Record<string, unknown>): State {
   c.setAuthTag(bytes.subarray(-16))
   return JSON.parse(Buffer.concat([c.update(bytes.subarray(12, -16)), c.final()]).toString('utf8'))
 }
+export function maintenanceToken(key: Buffer, id: string) {
+  return createHmac('sha256', key).update('helion/maintenance/1/').update(id).digest('hex')
+}
+
 export async function exists(id: string) {
   const { sql, blob } = await db()
   if (blob) return (await blob.read()).workspaces.some((w) => w.id === id)
@@ -164,11 +180,10 @@ export async function insert(w: State) {
       doc.workspaces.push(w)
       return true
     })
-  await sql('INSERT INTO studio_workspace(id,rev,payload) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [
-    w.id,
-    w.revision,
-    seal(key, w),
-  ])
+  await sql(
+    'INSERT INTO studio_workspace(id,rev,payload,maintenance_token) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+    [w.id, w.revision, seal(key, w), maintenanceToken(key, w.id)],
+  )
 }
 export async function commit(w: State) {
   const { sql, key, blob } = await db()
@@ -192,26 +207,39 @@ export async function commit(w: State) {
   ])
   expect(r.length, 'This workspace changed. Refresh and try again.', 409)
 }
-export async function lease<T>(id: string, fn: () => Promise<T>) {
-  const { sql, blob } = await db()
+export async function blobLease<T>(
+  blob: BlobStore,
+  select: (workspaces: State[]) => { id: string; run: () => Promise<T> } | { skip: T },
+): Promise<T> {
   const token = randomBytes(16).toString('hex')
-  if (blob) {
+  let job!: ReturnType<typeof select>
+  await blob.update((doc) => {
+    // Re-select on every ETag retry so the job uses the state that acquired the lease.
+    job = select(doc.workspaces)
+    if ('skip' in job) return false
+    const { id } = job
+    expect(!doc.leases.some((x) => x.id === id), 'Another update is in progress. Retry shortly.', 409)
+    doc.leases.push({ id, token, until: Date.now() + 300000 })
+    return true
+  })
+  if ('skip' in job) return job.skip
+  const { id, run } = job
+  try {
+    return await run()
+  } finally {
     await blob.update((doc) => {
-      expect(!doc.leases.some((x) => x.id === id), 'Another update is in progress. Retry shortly.', 409)
-      doc.leases.push({ id, token, until: Date.now() + 300000 })
+      const index = doc.leases.findIndex((x) => x.id === id && x.token === token)
+      if (index < 0) return false
+      doc.leases.splice(index, 1)
       return true
     })
-    try {
-      return await fn()
-    } finally {
-      await blob.update((doc) => {
-        const index = doc.leases.findIndex((x) => x.id === id && x.token === token)
-        if (index < 0) return false
-        doc.leases.splice(index, 1)
-        return true
-      })
-    }
   }
+}
+
+export async function lease<T>(id: string, fn: () => Promise<T>) {
+  const { sql, blob } = await db()
+  if (blob) return blobLease(blob, () => ({ id, run: fn }))
+  const token = randomBytes(16).toString('hex')
   const rows = await sql(
     "INSERT INTO studio_lease VALUES($1,$2,now()+interval '5 minutes') ON CONFLICT (id) DO UPDATE SET token=$2, until_at=excluded.until_at WHERE studio_lease.until_at<now() RETURNING id",
     [id, token],

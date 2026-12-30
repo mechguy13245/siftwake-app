@@ -168,7 +168,7 @@ export function ensureBrief(w: State) {
     throw new Problem('Evidence changed. Regenerate your brief.', 409)
   }
 }
-const fingerprint = (e: RecordInput) =>
+const contentKey = (e: RecordInput) =>
   JSON.stringify([
     e.product.toLowerCase(),
     e.kind,
@@ -222,6 +222,8 @@ export function ingest(
   const records = new Map(w.evidence.map((e) => [e.id, e]))
   const sameSource = w.evidence.filter((e) => e.sourceId === s.id)
   const ext = new Map(sameSource.filter((e) => e.externalId).map((e) => [e.externalId!, e.id]))
+  const fingerprint = (row: RecordInput) =>
+    s.provider === 'manual' || !row.externalId ? contentKey(row) : row.externalId
   const seen = new Map(sameSource.map((e) => [fingerprint(e), e.id]))
   for (const [i, raw] of rows.entries()) {
     const row = normalize(raw)

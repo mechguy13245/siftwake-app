@@ -85,11 +85,11 @@ test('retry after a temporary load failure, cancel sign-out and end both tabs to
   await expect(page).toHaveTitle(/Siftwake/)
   await expect(page.getByRole('link', { name: 'Siftwake home' })).toHaveAttribute(
     'href',
-    'https://siftwake.vercel.app/',
+    'https://www.siftwake.org/',
   )
   await expect(page.getByRole('link', { name: 'Explore the sample brief' })).toHaveAttribute(
     'href',
-    'https://siftwake.vercel.app/#brief',
+    '/sample-brief',
   )
   const key = page.getByLabel('Access key')
   await button(page, 'Sign in').click()

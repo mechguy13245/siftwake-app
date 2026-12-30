@@ -15,7 +15,7 @@ const key = (e: Evidence) =>
     e.country,
     e.language,
     compact(e.text),
-    e.kind === 'event' ? e.date : null,
+    e.kind === 'event' ? e.date : e.kind === 'release' ? 'release' : null,
   ])
 const deduplicate = (items: Entry[]) => {
   const seen = new Set<string>()
@@ -169,7 +169,7 @@ function finding(input: AnalysisInput, rows: Evidence[], theme: string, group: E
   }
 }
 
-const rankingVersion = 4
+const rankingVersion = 5
 function compile(input: AnalysisInput, rows: Evidence[], observations: Observation[]): Analysis {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const groups = new Map<string, Entry[]>()
@@ -272,6 +272,7 @@ export function validateAnalysis(input: AnalysisInput, result: Analysis): void {
   }
   const expected = compile(input, rows, result.observations)
   if (result.rankingVersion === undefined) delete expected.rankingVersion
-  else if (result.rankingVersion === 2) expected.rankingVersion = 2
+  else if (result.rankingVersion === 2 || result.rankingVersion === 4)
+    expected.rankingVersion = result.rankingVersion
   if (!isDeepStrictEqual(result, expected)) return fail()
 }

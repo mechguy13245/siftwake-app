@@ -176,3 +176,28 @@ test('payments under review have a support path and no duplicate payment action'
   await expect(page.getByRole('link', { name: 'Billing support' })).toHaveAttribute('href', 'mailto:team@helion.agency')
   await expect(page.getByText(/Please don’t pay again/)).toBeVisible()
 })
+
+test('dismissing stop renewal keeps Manage billing available without cancelling', async ({ page }) => {
+  const methods: string[] = []
+  await page.route('**/api/billing/status', route => route.fulfill({ json: { ...subscriber, canManage: true } }))
+  await page.route('**/api/billing/portal', route => {
+    methods.push(route.request().method())
+    return route.fulfill({ json: { stopRenewal: true, subscriptionId: 'sub_Fixture' } })
+  })
+  await page.goto('/#pricing')
+  const manage = page.getByRole('button', { name: 'Manage billing' })
+  const dismissed = page.waitForEvent('dialog').then(dialog => dialog.dismiss())
+  await Promise.all([dismissed, manage.click()])
+  await expect(manage).toBeEnabled()
+  expect(methods).toEqual(['POST'])
+})
+
+test('subscribers can reach Manage billing from an existing-plan checkout error', async ({ page }) => {
+  await page.route('**/api/billing/status', route => route.fulfill({ json: { ...subscriber, canManage: true } }))
+  await page.route('**/api/billing/checkout', route => route.fulfill({
+    status: 409, json: { code: 'already_subscribed', error: 'Existing subscription' },
+  }))
+  await page.goto('/billing/start?plan=starter')
+  await page.getByRole('link', { name: 'Go to billing' }).click()
+  await expect(page.getByRole('button', { name: 'Manage billing' })).toBeEnabled()
+})

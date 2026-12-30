@@ -466,3 +466,42 @@ test('flagged feedback stays separate from neutral until a manual review assigns
   input.evidence[2].classification = review
   await assert.rejects(() => analyze(input), /Invalid manual classification/)
 })
+
+test('matching release text never hides a customer report in either order', async () => {
+  const input = fixture(['Export failed', 'Export failed'])
+  const [release, review] = input.evidence
+  release.kind = 'release'
+  for (const row of input.evidence)
+    row.classification = {
+      theme: 'Export & delivery',
+      sentiment: row === review ? 'negative' : 'neutral',
+      by: 'Analyst',
+      at: now,
+    }
+  for (const evidence of [
+    [release, review],
+    [review, release],
+  ]) {
+    const result = await analyze({ ...input, evidence })
+    assert.equal(result.findings[0].recommendation, 'interview')
+    assert.equal(result.focus?.count, 1)
+    assert.deepEqual(new Set(result.findings[0].evidenceIds), new Set([release.id, review.id]))
+    const saved = { ...result, rankingVersion: 4 }
+    assert.equal(analysisRulesChanged({ ...input, evidence }, saved), false)
+    saved.findings[0].evidenceIds = [evidence[0].id]
+    assert.equal(analysisRulesChanged({ ...input, evidence }, saved), true)
+  }
+})
+
+test('identical supplier reviews count once in findings and review windows', async () => {
+  const input = fixture(['Export failed', 'Export failed'])
+  for (const row of input.evidence) {
+    row.externalId = row.id
+    row.classification = { theme: 'Export & delivery', sentiment: 'negative', by: 'Analyst', at: now }
+  }
+  const result = await analyze(input)
+  assert.equal(result.focus?.count, 1)
+  assert.equal(result.findings[0].evidenceIds.length, 1)
+  assert.equal(result.findings[0].trends[0].recent, 1)
+  assert.equal(result.findings[0].trends[0].totalRecent, 1)
+})
