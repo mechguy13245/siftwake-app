@@ -27,9 +27,10 @@ export function PricingCheckout({ plans, preview }: { plans: readonly (typeof ca
     if (busy) return
     setBusy(true)
     setProblem('')
-    const failure = await action()
-    if (failure) {
-      setProblem(failure.message)
+    try {
+      const failure = await action()
+      if (failure) setProblem(failure.message)
+    } finally {
       setBusy(false)
     }
   }

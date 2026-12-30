@@ -51,7 +51,7 @@
   ]);
   const offer = (value) => typeof value === "string" ?
     value.match(/(?:^|-)(starter|business|enterprise)$/)?.[1] ??
-      (/^credit-(100|500|1000)$/.test(value) ? value : undefined) : undefined;
+      (/^credit-(100|500|1000|10000|50000-2999|100000-4998)$/.test(value) ? value : undefined) : undefined;
   function pathname() {
     const path = location.pathname.replace(/\/$/, "") || "/";
     if (pages.has(path)) return path;
@@ -79,7 +79,7 @@
       $referrer: referrer, view: tab(),
       ...(plan ? { offer: plan, purchase_type: plan.startsWith("credit-") ? "credits" : "subscription" } : {}),
       ...(checkoutCodes.has(data.reason) ? { reason: data.reason } : {}),
-      ...(["dodo", "razorpay", "cashfree"].includes(data.gateway) ? { gateway: data.gateway } : {}),
+      ...(["dodo", "razorpay", "cashfree", "kelviq", "whop"].includes(data.gateway) ? { gateway: data.gateway } : {}),
     };
     void fetch("https://us.i.posthog.com/i/v0/e/", {
       method: "POST", mode: "no-cors", credentials: "omit", keepalive: true,

@@ -4,4 +4,4 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export const POST = withAccount(billingHandlers.portal.POST)
-export const DELETE = billingHandlers.portal.DELETE
+export const DELETE = withAccount(billingHandlers.portal.DELETE)
