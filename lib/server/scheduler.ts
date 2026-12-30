@@ -1,5 +1,4 @@
-import { createHmac } from 'node:crypto'
-import { commit, db, get, lease, list, Problem, type State } from './db'
+import { blobLease, commit, db, get, lease, list, maintenanceToken, Problem, type State } from './db'
 import type { Source } from '../types'
 import { needsPurge, windowChanged, purge, refresh, synchronize, approvedConfig } from './research'
 import { day, iso, date } from './example'
@@ -51,15 +50,12 @@ export function maintenanceDue(w: State) {
 
 // Inngest persists step results. Keep customer content, names, source identifiers,
 // workspace IDs and raw backend errors inside the studio server.
-function target(key: Buffer, id: string) {
-  return createHmac('sha256', key).update('helion/maintenance/1/').update(id).digest('hex')
-}
 export async function dueTargets() {
   if (process.env.HELION_SCHEDULER !== 'inngest') return []
   try {
     await pruneIfDue()
     const { key } = await db()
-    return (await list()).filter(maintenanceDue).map((w) => target(key, w.id))
+    return (await list()).filter(maintenanceDue).map((w) => maintenanceToken(key, w.id))
   } catch {
     throw new Error('Unable to determine pending maintenance.')
   }
@@ -67,9 +63,16 @@ export async function dueTargets() {
 export async function checkTarget(token: string) {
   if (process.env.HELION_SCHEDULER !== 'inngest') return false
   try {
-    const { key } = await db()
-    const w = (await list()).find((w) => target(key, w.id) === token)
-    return w && maintenanceDue(w) ? await checkWorkspace(w.id) : false
+    const { key, blob, sql } = await db()
+    if (blob) {
+      return await blobLease(blob, (workspaces) => {
+        const w = workspaces.find((item) => maintenanceToken(key, item.id) === token)
+        if (!w || !maintenanceDue(w)) return { skip: false }
+        return { id: w.id, run: () => maintain(w, checkDiscovery) }
+      })
+    }
+    const [row] = await sql('SELECT id FROM studio_workspace WHERE maintenance_token=$1', [token])
+    return typeof row?.id === 'string' ? await checkWorkspace(row.id) : false
   } catch {
     throw new Error('Unable to finish workspace maintenance.')
   }
@@ -79,50 +82,50 @@ export async function checkWorkspace(
   id: string,
   dependencies: { checkDiscovery?: (w: State) => Promise<void> } = {},
 ) {
-  return lease(id, async () => {
-    const w = await get(id)
-    const due = needsPurge(w)
-    if (due) purge(w)
-    const started = iso()
-    const now = new Date(started)
-    const draft = draftDue(w, now)
-    let changed = due || draft || windowChanged(w)
-    const discovery = discoveryDue(w, now.getTime())
-    if (discovery) {
-      await (dependencies.checkDiscovery ?? checkDiscovery)(w)
-      changed = true
+  return lease(id, async () => maintain(await get(id), dependencies.checkDiscovery ?? checkDiscovery))
+}
+
+async function maintain(w: State, monitor: (w: State) => Promise<void>) {
+  const due = needsPurge(w)
+  if (due) purge(w)
+  const started = iso()
+  const now = new Date(started)
+  const draft = draftDue(w, now)
+  let researchChanged = due || draft || windowChanged(w)
+  const discovery = discoveryDue(w, now.getTime())
+  if (discovery) {
+    await monitor(w)
+  }
+  // Four 45-second scans leave room in the five-minute lease for inference;
+  // two scans leave room for the bounded website checks when both are due.
+  // Prioritize unchecked feeds, then the oldest attempts. On a daily schedule
+  // every feed is due again tomorrow, including those that ran today.
+  const feeds = w.sources
+    .filter((s) => feedDue(w, s, now))
+    .sort((a, b) => (w.scheduledRuns?.[a.id] ?? '').localeCompare(w.scheduledRuns?.[b.id] ?? ''))
+  const scanLimit = discovery ? 2 : 4
+  let scans = 0
+  for (const s of feeds) {
+    w.scheduledRuns ??= {}
+    if (!approvedConfig(w, s)) {
+      s.lastError = 'Server authorization unavailable. Feed paused.'
+      s.enabled = false
+      delete s.since
+    } else {
+      if (scans >= scanLimit) continue
+      scans++
+      await synchronize(w, s)
     }
-    // Four 45-second scans leave room in the five-minute lease for inference;
-    // two scans leave room for the bounded website checks when both are due.
-    // Prioritize unchecked feeds, then the oldest attempts. On a daily schedule
-    // every feed is due again tomorrow, including those that ran today.
-    const feeds = w.sources
-      .filter((s) => feedDue(w, s, now))
-      .sort((a, b) => (w.scheduledRuns?.[a.id] ?? '').localeCompare(w.scheduledRuns?.[b.id] ?? ''))
-    const scanLimit = discovery ? 2 : 4
-    let scans = 0
-    for (const s of feeds) {
-      w.scheduledRuns ??= {}
-      if (!approvedConfig(w, s)) {
-        s.lastError = 'Server authorization unavailable. Feed paused.'
-        s.enabled = false
-        delete s.since
-      } else {
-        if (scans >= scanLimit) continue
-        scans++
-        await synchronize(w, s)
-      }
-      w.scheduledRuns[s.id] = started
-      changed = true
-    }
-    if (changed) {
-      await refresh(w)
-      w.lastScheduled = started
-      if (draft && !w.analysisError) w.lastMonday = date()
-      await commit(w)
-    }
-    return changed
-  })
+    w.scheduledRuns[s.id] = started
+    researchChanged = true
+  }
+  if (researchChanged) await refresh(w)
+  if (researchChanged || discovery) {
+    w.lastScheduled = started
+    if (draft && !w.analysisError) w.lastMonday = date()
+    await commit(w)
+  }
+  return researchChanged || discovery
 }
 export async function tick() {
   await pruneIfDue()
