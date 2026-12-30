@@ -77,8 +77,8 @@ test('public review resources are readable without a studio session', async ({ b
     await page.getByRole('link', { name: 'Pricing and credit terms' }).click()
     await expect(page.getByText(/Credits can’t be spent yet/)).toBeVisible()
     const packs = page.getByRole('list', { name: 'One-time credit packs' })
-    await expect(packs).toContainText('50,000 credits for $2,999 USD')
-    await expect(packs).toContainText('100,000 credits for $4,999 USD ($4,998 at checkout before tax)')
+    await expect(packs).toContainText('50,000 credits for $1,999 USD')
+    await expect(packs).toContainText('100,000 credits for $2,999 USD')
     for (const [label, heading] of [
       ['Terms and acceptable use', 'Terms and acceptable use'],
       ['Privacy', 'Privacy policy'],
@@ -93,7 +93,7 @@ test('public review resources are readable without a studio session', async ({ b
 })
 
 test('saved links do not pay on load and direct purchases require a paid plan', async ({ page, request }) => {
-  for (const id of ['100', '500', '1000', '10000', '50000-2999', '100000-4998']) {
+  for (const id of ['100', '500', '1000', '10000', '50000-1999', '100000-2999']) {
     await page.goto(`/billing/start?plan=credit-${id}`)
     await expect(page).toHaveURL(/\/#pricing/)
     const response = await request.post('/api/billing/checkout', { data: { planId: `credit-${id}` } })
@@ -130,7 +130,7 @@ const subscriber = {
 test('subscribers see pack totals and one click starts one checkout, even on double click', async ({ page }) => {
   const posts: string[] = []
   await page.route('**/api/billing/status', route => route.fulfill({ json: {
-    ...subscriber, checkoutAvailable: true, creditPackIds: ['credit-10000', 'credit-50000-2999', 'credit-100000-4998'],
+    ...subscriber, checkoutAvailable: true, creditPackIds: ['credit-10000', 'credit-50000-1999', 'credit-100000-2999'],
   } }))
   await page.route('**/api/billing/summary', route => route.fulfill({ json: subscriber }))
   await page.route('**/api/billing/checkout', async route => {
@@ -145,20 +145,20 @@ test('subscribers see pack totals and one click starts one checkout, even on dou
   await expect(balance).toContainText('Credits can’t be spent yet')
   await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(0)
   await expect(page.getByText('Current plan', { exact: true })).toBeVisible()
-  for (const [price, credits, total] of [['999', '10,000', '10,500'], ['2,999', '50,000', '50,500']]) {
+  for (const [price, credits, total] of [['999', '10,000', '10,500'], ['1,999', '50,000', '50,500']]) {
     await expect(page.getByRole('button', { name: 'Buy for $' + price + ', ' + credits + ' credits' })).toBeEnabled()
     await expect(page.getByText(total + ' credits after purchase', { exact: true })).toBeVisible()
   }
   const largest = page.getByRole('article', { name: '100,000 credits' })
-  await expect(largest).toContainText('$4,999 USD · Pay $4,998 at checkout before tax')
-  await largest.getByRole('button', { name: 'Buy now, 100,000 credits' }).evaluate((button: HTMLButtonElement) => {
+  await expect(largest).toContainText('Buy for $2,999')
+  await largest.getByRole('button', { name: 'Buy for $2,999, 100,000 credits' }).evaluate((button: HTMLButtonElement) => {
     button.click()
     button.click()
   })
   await expect(page).toHaveURL(/\/test-payment$/)
   await page.goBack()
   await page.reload()
-  expect(posts).toEqual(['credit-100000-4998'])
+  expect(posts).toEqual(['credit-100000-2999'])
 })
 
 test('an unavailable gateway leaves prices and balance visible without a purchase action', async ({ page }) => {

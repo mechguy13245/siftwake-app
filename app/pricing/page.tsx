@@ -38,8 +38,7 @@ export default function PricingPage() {
           <ul aria-label="One-time credit packs">
             {CREDIT_PACKS.map(pack => (
               <li key={pack.id}>
-                {pack.name} for {formatUsd(pack.displayPriceCents ?? pack.priceCents)} USD
-                {pack.displayPriceCents && ` (${formatUsd(pack.priceCents)} at checkout before tax)`}
+                {pack.name} for {formatUsd(pack.priceCents)} USD
               </li>
             ))}
           </ul>
