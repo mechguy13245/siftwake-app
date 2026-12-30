@@ -82,9 +82,11 @@ test('idle workspaces take no write leases and Inngest only receives opaque toke
   const connection = await db()
   t.after(() => connection.close())
   let stored: { bytes: Buffer; etag: string } | null = null
+  let reads = 0
   let writes = 0
   connection.blob = createBlobStore(connection.key, {
     async read() {
+      reads++
       return stored
     },
     async write(bytes, etag) {
@@ -107,7 +109,10 @@ test('idle workspaces take no write leases and Inngest only receives opaque toke
   assert.match(targets[0], /^[a-f0-9]{64}$/)
   assert(!JSON.stringify(targets).includes(expiring.id))
   assert.equal(await checkTarget('unknown'), false)
+  const initialReads = reads
   assert.equal(await checkTarget(targets[0]), true)
+  // Only the lease, commit and release need the encrypted document.
+  assert.equal(reads - initialReads, 3)
   const final = writes
   assert.deepEqual(await dueTargets(), [])
   assert.equal(await checkTarget(targets[0]), false)

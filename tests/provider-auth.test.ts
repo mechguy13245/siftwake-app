@@ -10,6 +10,11 @@ import { NextRequest, NextResponse } from 'next/server'
 // No inherited storage, provider credentials or production accounts are used.
 for (const name of [
   'HELION_DATABASE_URL',
+  'BILLING_DATABASE_URL',
+  'DODO_PAYMENTS_ENVIRONMENT',
+  'KELVIQ_ENVIRONMENT',
+  'WHOP_ENVIRONMENT',
+  'RAZORPAY_KEY_ID',
   'HELION_METRICS_URL',
   'HELION_METRICS_CA_BASE64',
   'HELION_OWNER_KEY',
@@ -514,4 +519,21 @@ test('provider cookies cannot silently gain legacy owner scope when account sign
   const response = await studioRoute.GET(request('/api/studio', undefined, cookies))
   assert.equal(response.status, 503)
   assert.deepEqual((await list()).map(({ id }) => id).sort(), before)
+})
+
+test('stopping renewal uses the signed-in provider account and rejects an expired session', async (t) => {
+  const { DELETE } = await import('../app/api/billing/portal/route')
+  const { BillingService } = await import('../lib/payments/service')
+  const stop = t.mock.method(BillingService.prototype, 'stopRenewal', async () => {})
+  const cookies = cookieHeader(await login())
+  const cancel = () => DELETE(new NextRequest(localOrigin + '/api/billing/portal', {
+    method: 'DELETE',
+    headers: { host: new URL(localOrigin).host, origin: localOrigin, cookie: cookies, 'content-type': 'application/json' },
+    body: JSON.stringify({ subscriptionId: 'sub_Fixture' }),
+  }))
+  assert.equal((await cancel()).status, 200)
+  assert.deepEqual(stop.mock.calls[0].arguments, [userA.id, 'sub_Fixture'])
+  rejectedUser = true
+  assert.equal((await cancel()).status, 401)
+  assert.equal(stop.mock.callCount(), 1)
 })

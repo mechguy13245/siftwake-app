@@ -633,3 +633,43 @@ test('tracking fields are removed only after matching raw returned sources and f
   )
   assert.equal(invalid.observations.length, 0)
 })
+
+test('a sixth official citation survives the five-source cap', async () => {
+  const payload = report()
+  const others = Array.from({ length: 5 }, (_, i) => ({
+    url: 'https://beta.example/page' + i,
+    title: 'Other report',
+  }))
+  payload.competitors[0].citations.unshift(...others)
+  const response = envelope(payload)
+  response.content[0].content!.push(...others.map((source) => ({ ...source, type: 'web_search_result' })))
+  const result = await fixture(response).research(site)
+  const citations = result.competitors[0].citations
+  assert.equal(citations.length, 5)
+  assert.ok(citations.some((source) => source.url === 'https://alpha.example/product'))
+  assert.equal(result.diagnostics?.status, 'complete')
+})
+
+test('repeated observations do not crowd out distinct claims, kinds or functional source URLs', async () => {
+  const payload = report()
+  const first = payload.observations[0]
+  const tracked = first.url + '?utm_source=search'
+  const other = first.url + '?plan=pro'
+  payload.observations = [
+    ...Array(10).fill(first),
+    { ...first, url: tracked, title: 'Another heading' },
+    { ...first, detail: 'The vendor also supports exporting hardware sensor data.' },
+    { ...first, kind: 'release' },
+    { ...first, url: other },
+  ]
+  const response = envelope(payload)
+  response.content[0].content!.push(
+    ...[tracked, other].map((url) => ({ url, type: 'web_search_result', title: 'Alpha' })),
+  )
+  const result = await fixture(response).research(site)
+  assert.equal(result.observations.length, 4)
+  assert.match(result.observations[1].detail, /exporting/)
+  assert.equal(result.observations[2].kind, 'release')
+  assert.equal(result.observations[3].url, other)
+  assert.equal(result.diagnostics?.rejectionCounts.observation_limit, undefined)
+})

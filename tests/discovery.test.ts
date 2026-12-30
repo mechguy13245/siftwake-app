@@ -423,4 +423,50 @@ test('new actions respect workspace ownership and raw page storage never enters 
   assert.equal(paused.data.workspace.discovery?.monitoring, false)
   assert.equal(paused.data.workspace.discovery?.nextCheck, undefined)
   assert.equal(paused.data.workspace.product.country, '')
+
+  const legacy = workspace()
+  legacy.id = 'legacy-discovery'
+  legacy.accountId = owner.accountId
+  legacy.product.name = 'P'.repeat(71)
+  legacy.product.competitors = [
+    { name: 'X'.repeat(71), job: '', url: 'https://x.example/' + 'x'.repeat(500) },
+  ]
+  await insert(legacy)
+  const edits = { ...legacy.product, country: 'US', question: 'What changed?' }
+  const save = (competitor: string) =>
+    execute(owner, {
+      workspace: legacy.id,
+      action: 'product',
+      revision: legacy.revision,
+      product: { ...edits, competitors: [...edits.competitors, { name: competitor, job: '' }] },
+    })
+  await assert.rejects(save('Y'.repeat(71)), { name: 'ZodError' })
+  const saved = await save('Y'.repeat(70))
+  assert.equal(saved.data.workspace.product.name, legacy.product.name)
+  assert.deepEqual(saved.data.workspace.product.competitors[0], legacy.product.competitors[0])
+  assert.equal(saved.data.workspace.product.competitors[1].name, 'Y'.repeat(70))
+})
+
+test('discovery keeps full supplier identities while importing only editable research fields', async () => {
+  const w = workspace()
+  const supplier = structuredClone(report)
+  supplier.profile.name = 'P'.repeat(71)
+  supplier.competitors = [
+    { ...report.competitors[0], name: 'A'.repeat(70) },
+    { ...report.competitors[0], name: 'B'.repeat(71), url: 'https://beta.example/' },
+    { ...report.competitors[0], name: 'Gamma', url: 'https://gamma.example/' + 'x'.repeat(500) },
+  ]
+  await discover(w, report.profile.url, {
+    read: async (url) => page(url),
+    research: async () => supplier,
+    now: () => now,
+  })
+  assert.equal(w.product.name, 'My research')
+  assert.deepEqual(
+    w.product.competitors.map((entry) => entry.name),
+    ['A'.repeat(70)],
+  )
+  assert.equal(w.discovery?.profile.name, supplier.profile.name)
+  assert.equal(w.discovery?.competitors[1].name, 'B'.repeat(71))
+  assert.equal(w.discovery?.competitors[2].url, supplier.competitors[2].url)
 })

@@ -369,3 +369,17 @@ test('licensed records cannot supply observed events with padded type fields', a
     /first-party/,
   )
 })
+
+test('licensed retention follows the last correction across pages while withdrawals always win', async () => {
+  const source = feed('licensed', { URL: 'https://licensed.example/feed', TOKEN: 'access' })
+  const old = new Date(Date.now() - 45 * 86_400_000).toISOString()
+  const row = (externalId: string, date: string) => ({ ...note, externalId, date })
+  const batch = await scan(source, now, [], async (url) =>
+    url.searchParams.has('cursor')
+      ? { rows: [row('restored', now), row('expired', old), row('withdrawn', now)], deletedIds: [] }
+      : { rows: [row('restored', old), row('expired', now)], deletedIds: ['withdrawn'], next: '2' },
+  )
+  assert.deepEqual(batch.errors, [])
+  assert.deepEqual(batch.rows, [row('restored', now)])
+  assert.deepEqual(batch.deletedIds.sort(), ['expired', 'withdrawn'])
+})

@@ -452,3 +452,17 @@ test('processing scheduled SQL targets reads no unrelated workspace payloads', a
   assert.equal(await checkTarget('unknown'), false)
   assert.equal(await checkTarget(selected[0]), false)
 })
+
+test('existing SQL workspaces keep their scheduled handles after the index upgrade', async () => {
+  const { dueTargets, checkTarget } = await import('../lib/server/scheduler')
+  const prior = new Set(await dueTargets())
+  const w = blank('before-index', monitored('seed').product)
+  w.sources[0].expires = date(-1)
+  await insert(w)
+  const [token] = (await dueTargets()).filter((item) => !prior.has(item))
+  const store = await db()
+  await store.sql('ALTER TABLE studio_workspace DROP COLUMN maintenance_token')
+  await store.close()
+  assert.equal(await checkTarget(token), true)
+  assert.equal((await get(w.id)).sources[0].enabled, false)
+})
