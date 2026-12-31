@@ -14,7 +14,7 @@ const scheduled = client.createFunction(
     id: 'maintain-studio',
     retries: 2,
     concurrency: 1,
-    triggers: [{ cron: '*/15 * * * *' }],
+    triggers: [{ cron: '7 * * * *' }],
   },
   async ({ step }) => {
     // A signed sync is allowed while the original Vercel cron is still running.

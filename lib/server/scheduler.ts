@@ -4,11 +4,14 @@ import { needsPurge, windowChanged, purge, refresh, synchronize, approvedConfig 
 import { day, iso, date } from './example'
 import { checkDiscovery, discoveryDue } from './discovery'
 
-// The daily Vercel invocation can land anywhere in the hour. For 15-minute
-// schedulers, avoid repeating telemetry retention work on all four passes.
+// Hosted schedules run at most once in the 06 UTC hour. Allow delayed
+// delivery throughout that hour, but only prune on the first local pass.
 async function pruneIfDue() {
   const now = new Date()
-  if (now.getUTCHours() !== 6 || (process.env.HELION_SCHEDULER !== 'vercel' && now.getUTCMinutes() >= 15))
+  if (
+    now.getUTCHours() !== 6 ||
+    (!['vercel', 'inngest'].includes(process.env.HELION_SCHEDULER ?? '') && now.getUTCMinutes() >= 15)
+  )
     return
   try {
     const { pruneRuns } = await import('./diagnostics')

@@ -61,7 +61,7 @@ test('sync-only mode permits an authenticated SDK registration pinned to the can
   assert.equal(body.appName, 'helion-intel')
   assert.equal(body.functions.length, 1)
   assert.equal(body.functions[0].id, 'helion-intel-maintain-studio')
-  assert.equal(body.functions[0].triggers[0].cron, '*/15 * * * *')
+  assert.deepEqual(body.functions[0].triggers, [{ cron: '7 * * * *' }])
   const sent = JSON.stringify([Object.fromEntries(r.headers), body])
   assert(!sent.includes(cron))
   assert(!sent.includes(process.env.INNGEST_SIGNING_KEY!))
