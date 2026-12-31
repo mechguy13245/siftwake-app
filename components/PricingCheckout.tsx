@@ -80,6 +80,7 @@ export function PricingCheckout({ plans, preview }: { plans: readonly (typeof ca
       {current && typeof balance === 'number' && (
         <CreditPacks balance={balance} available={status?.creditPackIds ?? []} />
       )}
+      {current && <p>Switching starts a new month at full price. Your old plan ends after payment. No prorated refund.</p>}
       <SubscriptionCards offers={plans} currentPlan={current?.planId} />
     </>
   )

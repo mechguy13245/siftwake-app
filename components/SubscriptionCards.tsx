@@ -20,7 +20,7 @@ export function SubscriptionCards({
               <span>{plan.audience}</span>
             </div>
             <div className={css.price}><strong>{formatUsd(plan.priceCents)}</strong><span>USD / month</span></div>
-            {currentPlan === plan.key ? <span className={css.current}>Current plan</span> : !currentPlan && (
+            {currentPlan === plan.key ? <span className={css.current}>Current plan</span> : (
               <PurchaseButton offer={plan.key} label={`Choose ${plan.name}`} className={css.buy}>
                 Choose {plan.name}
               </PurchaseButton>

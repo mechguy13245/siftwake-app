@@ -143,7 +143,7 @@ test('subscribers see pack totals and one click starts one checkout, even on dou
   const balance = page.getByRole('region', { name: 'Credit balance' })
   await expect(balance).toContainText('500 credits')
   await expect(balance).toContainText('Credits can’t be spent yet')
-  await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Choose / })).toHaveCount(2)
   await expect(page.getByText('Current plan', { exact: true })).toBeVisible()
   for (const [price, credits, total] of [['999', '10,000', '10,500'], ['1,999', '50,000', '50,500']]) {
     await expect(page.getByRole('button', { name: 'Buy for $' + price + ', ' + credits + ' credits' })).toBeEnabled()
