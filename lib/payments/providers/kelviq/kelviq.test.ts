@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, it } from "node:test";
-import { definePlans } from "../../catalog";
+import { CREDIT_PACKS, definePlans } from "../../catalog";
 import { MemoryBillingStore } from "../../memory-store";
 import { BillingService } from "../../service";
 import { KelviqGateway, kelviqConfigFromEnv } from "./index";
@@ -114,7 +114,17 @@ function setup(app: "vidlash" | "gateleaf" | "siftwake") {
 describe("Kelviq USD checkout", () => {
   it("requires a verified USD payout account for live routing", () => {
     const env = { KELVIQ_SERVER_API_KEY: key, KELVIQ_WEBHOOK_SECRET: secret, KELVIQ_ENVIRONMENT: "live" };
-    assert.equal(kelviqConfigFromEnv("vidlash", env), null);
+    const verified = { ...env, KELVIQ_USD_PAYOUT_VERIFIED: "1" };
+    assert.equal(kelviqConfigFromEnv("gateleaf", verified), null);
+    for (const app of ["vidlash", "siftwake"]) {
+      const pending = new KelviqGateway(kelviqConfigFromEnv(app, env)!);
+      const active = new KelviqGateway(kelviqConfigFromEnv(app, verified)!);
+      for (const plan of plans) {
+        assert.equal(pending.productId(plan), null);
+        assert.equal(active.productId(plan), app + "-" + plan.key);
+      }
+      for (const pack of CREDIT_PACKS) assert.equal(active.productId(pack), null);
+    }
     assert.equal(kelviqConfigFromEnv("vidlash", { ...env, KELVIQ_ENVIRONMENT: "sandbox" })?.live, false);
   });
 

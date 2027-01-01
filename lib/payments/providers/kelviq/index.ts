@@ -11,7 +11,7 @@ export const KELVIQ_WEBHOOK_EVENTS = [
   "subscription.updated", "subscription.cancelled", "subscription.plan_changed",
 ] as const;
 
-type Config = { key: string; secret: string; app: string; live: boolean };
+type Config = { key: string; secret: string; app: string; live: boolean; usdPayoutVerified?: boolean };
 const id = z.string().min(1).max(160);
 const metadata = z.record(z.string(), z.unknown()).nullish();
 const customer = z.object({ id: id.nullish(), customerId: id.nullish() });
@@ -61,8 +61,8 @@ export function kelviqConfigFromEnv(app: string | undefined, env: Record<string,
   if (!key?.startsWith("server-") || !secret?.startsWith("kq_whsec_") ||
       !["vidlash", "gateleaf", "siftwake"].includes(app ?? "")) return null;
   if (mode !== "sandbox" && mode !== "live") return null;
-  if (mode === "live" && env.KELVIQ_USD_PAYOUT_VERIFIED !== "1") return null;
-  return { key, secret, app: app!, live: mode === "live" };
+  if (mode === "live" && app !== "vidlash" && app !== "siftwake") return null;
+  return { key, secret, app: app!, live: mode === "live", usdPayoutVerified: env.KELVIQ_USD_PAYOUT_VERIFIED === "1" };
 }
 
 function fields(object: Record<string, unknown> | null | undefined): Record<string, string> {
@@ -99,6 +99,9 @@ export class KelviqGateway implements PaymentGateway {
   }
 
   productId(plan: CheckoutOffer): string | null {
+    // Receive signed events independently of eligibility for new checkouts.
+    if (this.live && (!this.config.usdPayoutVerified || "credits" in plan ||
+        !["vidlash", "siftwake"].includes(this.config.app))) return null;
     if ("credits" in plan) {
       return `${this.config.app}-${plan.id}`;
     }
@@ -128,6 +131,8 @@ export class KelviqGateway implements PaymentGateway {
   }
 
   async createCheckout(input: GatewayCheckoutInput) {
+    if (!this.productId(input.plan) || this.productId(input.plan) !== input.productId)
+      throw new GatewayError("Kelviq checkout is unavailable for this offer.", 403);
     const customerId = `helion-${this.config.app}-${createHash("sha256").update(input.user.id).digest("hex").slice(0, 32)}`;
     const checkout = await this.api("checkout/", createdCheckout, {
       planIdentifier: input.productId,

@@ -10,7 +10,7 @@
 | Whop | Hosted subscriptions and supported one-time packs | All 15 sandbox checkout links opened through the API. Signed provider tests reached the three rehearsal endpoints. Sandbox card collection returned HTTP 403, and production payouts are disabled pending verification. See [Whop release evidence](whop.md#release-evidence). |
 | Cashfree | Excluded from purchase routing | The published model reviewed for this integration did not meet USD-to-USD settlement. Eligibility needs fresh evidence before this can change. |
 
-On 29 December production app builds containing the Kelviq adapter were verified for VidLash `2ec18b2`, Gateleaf `c95c452`, and Siftwake `9ba462e`. The Kelviq live catalog has the nine monthly plans and six one-time packs. The production server key and per-app webhook signing secrets were staged in Vercel. The new live webhook endpoints and checkout routing remain disabled pending Kelviq business approval and a verified connected USD payout account. The live dashboard showed **Verify your business** as the next setup step. The sandbox rehearsal endpoint was temporary and disabled after the test.
+On 29 December production app builds containing the Kelviq adapter were verified for VidLash `2ec18b2`, Gateleaf `c95c452`, and Siftwake `9ba462e`. The Kelviq live catalog has the nine monthly plans and six one-time packs. The production server key and per-app webhook signing secrets were staged in Vercel. The new live webhook endpoints and checkout routing were initially disabled pending Kelviq business approval and a verified connected USD payout account. The live dashboard showed **Verify your business** as the next setup step. The sandbox rehearsal endpoint was temporary and disabled after the test.
 
 [Dodo website approval](https://docs.dodopayments.com/miscellaneous/verification-process#if-a-domain-fails) · [Kelviq payouts and currency](https://docs.kelviq.com/payouts/overview)
 
@@ -41,3 +41,9 @@ Record the provider's remote product IDs and signing secrets privately. In this 
 ## Siftwake balance-only credit packs, 29 December 2026
 
 A browser completed Starter and one 100-credit purchase from the app through Dodo test mode using an isolated local ledger. The balance changed from 0 to 100 and remained 100 after reloading the receipt. The studio showed the same balance. The other two pack prices and product mappings were checked separately. No live payment was made. Live checkout requires approval for the exact app host. Siftwake does not yet spend credits.
+
+## Kelviq approval, 1 January 2027
+
+Helion Studio LLC received approval for VidLash and Siftwake software subscriptions only. Gateleaf awaits separate review. Keep credit packs and agency services off Kelviq. Live keys allow signed webhook verification before customer routing. The six hosted subscription quotes matched the USD monthly catalog. No live charge was submitted.
+
+Before setting KELVIQ_USD_PAYOUT_VERIFIED=1, confirm a connected USD account under Payouts in Stripe Connect. Production weights are staged at dodo:1,kelviq:1. Kelviq offers stay disabled until payout verification. Verify the production webhook signature and checkout availability on each deployment.
